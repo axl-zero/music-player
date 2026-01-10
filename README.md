@@ -258,7 +258,7 @@ fun MiBoton() {
 }
 ```
 
-## 🎯 Próximas Mejoras (Tú puedes implementarlas)
+## 🎯 Próximas Mejoras a implementar
 
 ### Ecualizador
 1. Usa `android.media.audiofx.Equalizer`
@@ -282,20 +282,19 @@ fun MiBoton() {
 - **Media3 (ExoPlayer)**: https://developer.android.com/guide/topics/media/media3
 - **Material Design 3**: https://m3.material.io/
 
-## 🤝 Contribuir
+## 🎨 Captura de Pantalla
 
-Este es tu proyecto personal, pero si quieres compartirlo:
-1. Sube a GitHub
-2. Agrega capturas de pantalla
-3. Documenta cambios que hagas
+<p align="center">
+  <img src="screenshots/foto_1.jpeg" width="280"/>
+</p>
 
 ## 📄 Licencia
 
-Este proyecto es de uso personal. Puedes modificarlo como quieras.
+Este proyecto es de uso personal.
 
 ---
 
-## 🎓 Conceptos que Aprendiste
+## 🎓 Conceptos que Aprendi
 
 Al completar este proyecto, ahora sabes:
 

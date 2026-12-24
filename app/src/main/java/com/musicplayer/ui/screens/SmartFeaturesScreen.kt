@@ -50,13 +50,13 @@ fun SmartFeaturesScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Smart AI Mixes",
+                text = "Mixes",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
         }
         Text(
-            text = "Genera playlists basadas en tu vida",
+            text = "Genera listas según tu ánimo o tiempo disponible",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

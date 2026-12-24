@@ -135,9 +135,12 @@ fun SongsListScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 80.dp) // Espacio para el mini player
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                itemsIndexed(filteredSongs) { index, song ->
+                itemsIndexed(
+                    items = filteredSongs,
+                    key = { _, song -> song.id }
+                ) { index, song ->
                     SongItem(
                         song = song,
                         onClick = { 

@@ -2,61 +2,53 @@ package com.musicplayer.service
 
 import android.app.PendingIntent
 import android.content.Intent
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.musicplayer.MainActivity
 
 /**
- * Servicio que maneja la reproducción de música en segundo plano
- * Permite que la música siga sonando cuando la app está minimizada
- * 
- * Este servicio usa Media3 (ExoPlayer) que es la librería moderna de Android
- * para reproducción de medios
+ * Servicio Media3 (ExoPlayer) para reproducción gapless en segundo plano.
+ * Publica el audioSessionId real para enlazar el ecualizador sin afectar al mix global.
  */
 class MusicService : MediaSessionService() {
-    
+
     private var mediaSession: MediaSession? = null
     private lateinit var player: ExoPlayer
 
-    /**
-     * Se llama cuando el servicio es creado
-     * Aquí inicializamos el reproductor y la sesión de medios
-     */
     override fun onCreate() {
         super.onCreate()
         initializePlayer()
         initializeMediaSession()
     }
 
-    /**
-     * Inicializa el reproductor ExoPlayer con configuración optimizada para música
-     */
+    @OptIn(UnstableApi::class)
     private fun initializePlayer() {
-        // Configurar atributos de audio para música
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .setUsage(C.USAGE_MEDIA)
             .build()
 
-        // Crear el reproductor
         player = ExoPlayer.Builder(this)
-            .setAudioAttributes(audioAttributes, true) // true = maneja el foco de audio automáticamente
-            .setHandleAudioBecomingNoisy(true) // Pausa si se desconectan auriculares
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
+
+        AudioSessionHolder.update(player.audioSessionId)
+
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                AudioSessionHolder.update(audioSessionId)
+            }
+        })
     }
 
-    /**
-     * Inicializa la sesión de medios
-     * La sesión permite controlar la reproducción desde notificaciones,
-     * Bluetooth, Android Auto, etc.
-     */
     private fun initializeMediaSession() {
-        // Intent para abrir la app cuando se toca la notificación
         val sessionActivityPendingIntent = PendingIntent.getActivity(
             this,
             0,
@@ -64,24 +56,24 @@ class MusicService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        // Crear la sesión de medios
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivityPendingIntent)
             .build()
     }
 
-    /**
-     * Retorna la sesión de medios para que el sistema pueda controlarla
-     */
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return mediaSession
     }
 
-    /**
-     * Se llama cuando el servicio es destruido
-     * Liberamos recursos para evitar fugas de memoria
-     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val currentPlayer = mediaSession?.player
+        if (currentPlayer == null || !currentPlayer.playWhenReady || currentPlayer.mediaItemCount == 0) {
+            stopSelf()
+        }
+    }
+
     override fun onDestroy() {
+        AudioSessionHolder.update(0)
         mediaSession?.run {
             player.release()
             release()

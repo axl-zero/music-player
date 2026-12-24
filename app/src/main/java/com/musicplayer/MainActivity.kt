@@ -1,92 +1,131 @@
 package com.musicplayer
 
 import android.Manifest
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.lifecycleScope
+import coil.compose.AsyncImage
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import com.musicplayer.data.FavoritesRepository
 import com.musicplayer.data.MusicRepository
+import com.musicplayer.data.SettingsRepository
 import com.musicplayer.data.model.MusicFolder
 import com.musicplayer.data.model.Song
-import com.musicplayer.service.MusicService
+import com.musicplayer.service.AudioSessionHolder
 import com.musicplayer.ui.screens.EqualizerScreen
 import com.musicplayer.ui.screens.FoldersScreen
 import com.musicplayer.ui.screens.PlayerScreen
+import com.musicplayer.ui.screens.SettingsScreen
+import com.musicplayer.ui.screens.SmartFeaturesScreen
 import com.musicplayer.ui.screens.SongsListScreen
 import com.musicplayer.ui.theme.MusicPlayerTheme
 import com.musicplayer.utils.EqualizerManager
 import com.musicplayer.utils.MusicPlayerController
+import com.musicplayer.utils.NetworkMonitor
 import kotlinx.coroutines.launch
 
-/**
- * Actividad principal de la aplicación
- */
 class MainActivity : ComponentActivity() {
 
     private lateinit var musicRepository: MusicRepository
     private lateinit var playerController: MusicPlayerController
     private lateinit var equalizerManager: EqualizerManager
-    private lateinit var favoritesRepository: com.musicplayer.data.FavoritesRepository
-    private lateinit var settingsRepository: com.musicplayer.data.SettingsRepository
+    private lateinit var favoritesRepository: FavoritesRepository
+    private lateinit var settingsRepository: SettingsRepository
+    private lateinit var networkMonitor: NetworkMonitor
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Inicializar repositorios
+        // Inicialización mínima en frío (las funciones pesadas permanecen lazy)
         musicRepository = MusicRepository(this)
-        favoritesRepository = com.musicplayer.data.FavoritesRepository(this)
-        settingsRepository = com.musicplayer.data.SettingsRepository(this)
-        
+        favoritesRepository = FavoritesRepository(this)
+        settingsRepository = SettingsRepository(this)
+        networkMonitor = NetworkMonitor(this)
+        equalizerManager = EqualizerManager() // Lazy: no toca audioSession global 0
+
         playerController = MusicPlayerController(this)
         playerController.initialize()
 
-        // Inicializar Ecualizador
-        equalizerManager = EqualizerManager(priority = 0, audioSessionId = 0)
-
-        // Iniciar servicio de música
-        startMusicService()
-
         setContent {
-            // Leer estado del tema
             val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
-            
-            // Aplicar tema dinámicamente
             MusicPlayerTheme(darkTheme = isDarkTheme) {
-                MusicPlayerApp(
+                KodaApp(
                     musicRepository = musicRepository,
                     favoritesRepository = favoritesRepository,
                     settingsRepository = settingsRepository,
                     playerController = playerController,
-                    equalizerManager = equalizerManager
+                    equalizerManager = equalizerManager,
+                    networkMonitor = networkMonitor
                 )
             }
         }
     }
-    
-    // Inicia el servicio de música
-    private fun startMusicService() {
-        val intent = Intent(this, MusicService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
+
+    override fun onStart() {
+        super.onStart()
+        networkMonitor.start()
+    }
+
+    override fun onStop() {
+        networkMonitor.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -96,52 +135,51 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Composable principal de la aplicación
- */
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun MusicPlayerApp(
+fun KodaApp(
     musicRepository: MusicRepository,
-    favoritesRepository: com.musicplayer.data.FavoritesRepository,
-    settingsRepository: com.musicplayer.data.SettingsRepository,
+    favoritesRepository: FavoritesRepository,
+    settingsRepository: SettingsRepository,
     playerController: MusicPlayerController,
-    equalizerManager: EqualizerManager
+    equalizerManager: EqualizerManager,
+    networkMonitor: NetworkMonitor
 ) {
-    // Estados básicos
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var folders by remember { mutableStateOf<List<MusicFolder>>(emptyList()) }
-    var selectedTab by remember { mutableStateOf(0) }
-    
-    // Estado de la lista de reproducción actual (Cola)
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var currentPlaylist by remember { mutableStateOf<List<Song>>(emptyList()) }
 
-    // Navegación
-    var showPlayerScreen by remember { mutableStateOf(false) }
-    var showEqualizerScreen by remember { mutableStateOf(false) }
-    var showSettingsScreen by remember { mutableStateOf(false) }
+    var showPlayerScreen by rememberSaveable { mutableStateOf(false) }
+    var showEqualizerScreen by rememberSaveable { mutableStateOf(false) }
 
-    // Estado Settings y Permisos
     val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
     var hasPermission by remember { mutableStateOf(false) }
 
-    // Estados del reproductor
     val currentSong by playerController.currentSong.collectAsState()
     val isPlaying by playerController.isPlaying.collectAsState()
-    
-    // Estado de favoritos
+    val shuffleEnabled by playerController.shuffleEnabled.collectAsState()
+    val repeatMode by playerController.repeatMode.collectAsState()
+    val audioSessionId by AudioSessionHolder.sessionId.collectAsState()
+    val networkStatus by networkMonitor.status.collectAsState()
     val favoriteIds by favoritesRepository.favoriteIds.collectAsState()
 
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current // Contexto para Toasts
-    
-    val permissions = mutableListOf<String>()
+    val context = LocalContext.current
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        permissions.add(Manifest.permission.READ_MEDIA_AUDIO)
-        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-    } else {
-        permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+    // Enlace perezoso del ecualizador cuando el usuario abre la pantalla EQ y hay sesión real
+    LaunchedEffect(showEqualizerScreen, audioSessionId) {
+        if (showEqualizerScreen && audioSessionId > 0) {
+            equalizerManager.attachToSession(audioSessionId)
+        }
+    }
+
+    val permissions = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
     }
 
     val permissionsState = rememberMultiplePermissionsState(permissions) { granted ->
@@ -150,7 +188,6 @@ fun MusicPlayerApp(
         } else {
             granted[Manifest.permission.READ_EXTERNAL_STORAGE] == true
         }
-
         hasPermission = isStorageGranted
         if (hasPermission) {
             scope.launch {
@@ -162,75 +199,106 @@ fun MusicPlayerApp(
     }
 
     LaunchedEffect(Unit) {
-        if (!permissionsState.allPermissionsGranted) {
-            permissionsState.launchMultiplePermissionRequest()
+        val storageAlreadyGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionsState.permissions.find { it.permission == Manifest.permission.READ_MEDIA_AUDIO }
+                ?.status == com.google.accompanist.permissions.PermissionStatus.Granted
         } else {
+            permissionsState.allPermissionsGranted
+        }
+
+        if (storageAlreadyGranted) {
             hasPermission = true
-            songs = musicRepository.getAllSongs()
-            folders = musicRepository.getMusicFolders()
+            val loadedSongs = musicRepository.getAllSongs()
+            songs = loadedSongs
+            folders = musicRepository.getMusicFolders(loadedSongs)
+        } else {
+            permissionsState.launchMultiplePermissionRequest()
         }
     }
 
-    if (!hasPermission) {
-        PermissionScreen(onRequestPermission = { permissionsState.launchMultiplePermissionRequest() })
-    } else if (showSettingsScreen) {
-        com.musicplayer.ui.screens.SettingsScreen(
-            isDarkTheme = isDarkTheme,
-            onToggleTheme = { settingsRepository.toggleTheme() },
-            onBack = { showSettingsScreen = false }
+    when {
+        !hasPermission -> PermissionScreen(
+            onRequestPermission = { permissionsState.launchMultiplePermissionRequest() }
         )
-    } else if (showEqualizerScreen) {
-        EqualizerScreen(
-            equalizerManager = equalizerManager,
-            onBack = { showEqualizerScreen = false }
-        )
-    } else if (showPlayerScreen) {
-        // Pantalla del reproductor (Ahora recibe la playlist)
-        PlayerScreen(
+
+        showEqualizerScreen -> {
+            BackHandler { showEqualizerScreen = false }
+            EqualizerScreen(
+                equalizerManager = equalizerManager,
+                audioSessionId = audioSessionId,
+                onBack = { showEqualizerScreen = false }
+            )
+        }
+
+        showPlayerScreen -> PlayerScreen(
             currentSong = currentSong,
-            playlist = currentPlaylist, // Pasamos la lista actual
+            playlist = currentPlaylist,
             isPlaying = isPlaying,
             isFavorite = currentSong?.let { favoriteIds.contains(it.id.toString()) } == true,
-            onToggleFavorite = {
-                currentSong?.let { favoritesRepository.toggleFavorite(it.id) }
-            },
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            isOnline = networkStatus.isConnected,
+            onToggleFavorite = { currentSong?.let { favoritesRepository.toggleFavorite(it.id) } },
+            onToggleShuffle = { playerController.toggleShuffle() },
+            onCycleRepeat = { playerController.cycleRepeatMode() },
             getCurrentPosition = { playerController.getCurrentPosition() },
             getDuration = { playerController.getDuration() },
             onPlayPause = { playerController.playPause() },
             onNext = { playerController.skipToNext() },
             onPrevious = { playerController.skipToPrevious() },
             onSeek = { playerController.seekTo(it) },
-            onSongSelected = { index ->
-                playerController.setPlaylist(currentPlaylist, index)
-            },
+            onSongSelected = { index -> playerController.playSong(index) },
             onSetSleepTimer = { minutes ->
                 playerController.setSleepTimer(minutes)
-                if (minutes > 0) {
-                    android.widget.Toast.makeText(context, "Música se detendrá en $minutes min", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    android.widget.Toast.makeText(context, "Temporizador cancelado", android.widget.Toast.LENGTH_SHORT).show()
-                }
+                val msg = if (minutes > 0) "Música se detendrá en $minutes min" else "Temporizador cancelado"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             },
             onBack = { showPlayerScreen = false },
             onOpenEqualizer = { showEqualizerScreen = true }
         )
-    } else {
-        // Pantalla Principal
-        Scaffold(
+
+        else -> Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Music Player") },
-                    actions = {
-                        IconButton(onClick = { showSettingsScreen = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Configuración")
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Koda", fontWeight = FontWeight.ExtraBold)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (networkStatus.isConnected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            ) {
+                                Text(
+                                    text = when {
+                                        !networkStatus.isConnected -> "Offline"
+                                        networkStatus.isWifi -> "Wi-Fi"
+                                        else -> "Datos"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (networkStatus.isConnected) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
+                    },
+                    actions = {
                         IconButton(onClick = { showEqualizerScreen = true }) {
                             Icon(Icons.Default.GraphicEq, contentDescription = "Ecualizador")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground
                     )
                 )
             },
@@ -242,10 +310,11 @@ fun MusicPlayerApp(
                             song = song,
                             isPlaying = isPlaying,
                             onPlayPause = { playerController.playPause() },
+                            onNext = { playerController.skipToNext() },
                             onClick = { showPlayerScreen = true }
                         )
                     }
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         NavigationBarItem(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
@@ -261,8 +330,14 @@ fun MusicPlayerApp(
                         NavigationBarItem(
                             selected = selectedTab == 2,
                             onClick = { selectedTab = 2 },
-                            icon = { Icon(Icons.Default.AutoAwesome, "Smart AI") },
-                            label = { Text("Smart AI") }
+                            icon = { Icon(Icons.Default.AutoAwesome, "Mixes") },
+                            label = { Text("Mixes") }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 3,
+                            onClick = { selectedTab = 3 },
+                            icon = { Icon(Icons.Default.Settings, "Ajustes") },
+                            label = { Text("Ajustes") }
                         )
                     }
                 }
@@ -274,27 +349,35 @@ fun MusicPlayerApp(
                         songs = songs,
                         currentSong = currentSong,
                         onSongClick = { playlist, index ->
-                            currentPlaylist = playlist // Guardamos la playlist actual
+                            currentPlaylist = playlist
                             playerController.setPlaylist(playlist, index)
                         }
                     )
+
                     1 -> FoldersScreen(
                         folders = folders,
                         currentSong = currentSong,
                         onSongClick = { folderSongs, index ->
-                            currentPlaylist = folderSongs // Guardamos la playlist actual
+                            currentPlaylist = folderSongs
                             playerController.setPlaylist(folderSongs, index)
                         }
                     )
-                    2 -> com.musicplayer.ui.screens.SmartFeaturesScreen(
+
+                    2 -> SmartFeaturesScreen(
                         allSongs = songs,
                         onPlaylistGenerated = { playlist ->
                             if (playlist.isNotEmpty()) {
-                                currentPlaylist = playlist // Guardamos la playlist actual
+                                currentPlaylist = playlist
                                 playerController.setPlaylist(playlist, 0)
                                 showPlayerScreen = true
                             }
                         }
+                    )
+
+                    3 -> SettingsScreen(
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = { settingsRepository.toggleTheme() },
+                        onBack = { selectedTab = 0 }
                     )
                 }
             }
@@ -313,7 +396,7 @@ fun PermissionScreen(onRequestPermission: () -> Unit) {
                 .fillMaxSize()
                 .padding(32.dp),
             verticalArrangement = Arrangement.Center,
-            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
                 imageVector = Icons.Default.MusicNote,
@@ -323,21 +406,23 @@ fun PermissionScreen(onRequestPermission: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = "Permiso necesario",
+                text = "Bienvenido a Koda",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Necesitamos acceso a tu música para poder reproducirla",
+                text = "Necesitamos acceso a tu biblioteca local para reproducir tu música al instante.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(32.dp))
             Button(
                 onClick = onRequestPermission,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) {
                 Text("Conceder permiso")
             }
@@ -350,40 +435,76 @@ fun MiniPlayer(
     song: Song,
     isPlaying: Boolean,
     onPlayPause: () -> Unit,
+    onNext: () -> Unit,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 3.dp
+        tonalElevation = 4.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    text = song.artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                AsyncImage(
+                    model = song.albumArtUri,
+                    contentDescription = song.title,
+                    modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Crop
                 )
             }
 
-            IconButton(onClick = onPlayPause) {
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription = if (isPlaying) "Pausar" else "Reproducir",
                     tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Default.SkipNext,
+                    contentDescription = "Siguiente",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

@@ -1,330 +1,74 @@
-# 🎵 Music Player - Reproductor de Música para Android
+# Koda — Reproductor de Música para Android (v2.0)
 
-Un reproductor de música moderno y elegante para Android, diseñado con Jetpack Compose y Material Design 3.
+Reproductor de música local para Android construido con **Kotlin**, **Jetpack Compose**, **Material Design 3** y **AndroidX Media3 (ExoPlayer)**. Diseñado con foco en **fluidez**, **bajo peso** y **módulos pesados bajo demanda** (carga perezosa).
 
-## ✨ Características
+> [!NOTE]
+> La investigación completa de arquitectura, rendimiento, diseño premium, reconocimiento acústico y plan maestro se encuentra en [`docs/investigacion/`](docs/investigacion/README.md).
 
-### Funcionalidades Principales
-- ✅ **Escaneo automático** de música local del dispositivo
-- ✅ **Reproducción completa**: Play, Pause, Siguiente, Anterior
-- ✅ **Barra de progreso** interactiva con tiempo actual/total
-- ✅ **Portadas de álbum** automáticas
-- ✅ **Reproducción en segundo plano** (sigue sonando cuando minimizas la app)
-- ✅ **Navegación por carpetas** del dispositivo
-- ✅ **Listas de reproducción** dinámicas
+## Características actuales (v2.0 — Fase 2)
 
-### Diseño UI/UX
-- 🎨 **Estilo moderno** inspirado en Spotify
-- 🌓 **Modo oscuro y claro** automático
-- ✨ **Animaciones suaves** y transiciones elegantes
-- 📱 **Interfaz intuitiva** y fácil de usar
-- 🎯 **Material Design 3** (lo más moderno de Android)
+- **Biblioteca local instantánea**: escaneo automático mediante `MediaStore` con búsqueda en tiempo real y navegación por **Carpetas**.
+- **Reproducción en segundo plano**: servicio Media3 (`MusicService`) con notificación multimedia, foco de audio y limpieza segura en `onTaskRemoved`.
+- **Controles reales de cola**: **Shuffle** y **Repeat** (`Off` / `All` / `One`) conectados directamente a Media3, temporizador de apagado y favoritos persistentes.
+- **Letras sincronizadas**:
+  - Carga local de archivos `.lrc` mediante el selector del sistema (SAF).
+  - Consulta perezosa a **LRCLIB** solo cuando abres la vista de letras y hay conexión.
+- **Ecualizador real y perezoso**: enlazado al `audioSessionId` real de `ExoPlayer` (`AudioSessionHolder`) únicamente al abrir la pantalla del ecualizador.
+- **Detección automática de red**: indicador en vivo (`Wi-Fi` / `Datos` / `Offline`) gestionado con `NetworkMonitor`.
+- **Interfaz Koda OLED**: tema oscuro/claro, paleta Koda, soporte de color dinámico en Android 12+ y mini reproductor flotante.
+- **Identidad visual propia**: ícono adaptativo vectorial **Logo 1 ("Onda Coda")** en XML puro (sin PNG pesados).
 
-## 📋 Requisitos
+## Tamaño y rendimiento
 
-- **Android Studio**: Hedgehog (2023.1.1) o superior
-- **Versión mínima de Android**: 7.0 (API 24)
-- **Versión objetivo**: Android 14 (API 34)
-- **Lenguaje**: Kotlin
-- **UI Framework**: Jetpack Compose
+- **Límite de CI**: `<= 50 MB` para el APK de release.
+- **Arquitectura ligera**: inicialización mínima en frío (`MainActivity.onCreate`), R8 Full Mode, `shrinkResources` y división por ABI (`arm64-v8a`, `armeabi-v7a`, `universal`).
+- **Módulos pesados opcionales**: ecualizador y consultas de letras se activan bajo demanda.
+- **APK release actual (Fase 2 medido)**: **`2.42 MB`** por ABI / universal sin firmar (debug: `17.97 MB`).
 
-## 🚀 Instalación de Android Studio
+## Requisitos de compilación (sin Android Studio)
 
-### Paso 1: Descargar
-1. Ve a: https://developer.android.com/studio
-2. Descarga la versión para Windows
-3. El archivo pesa aproximadamente 1 GB
+- **JDK 17** (Temurin / OpenJDK 17)
+- **Android SDK** (`platforms;android-34`, `build-tools;34.0.0`, `platform-tools`)
+- Variable de entorno `ANDROID_HOME` apuntando al SDK
 
-### Paso 2: Instalar
-1. Ejecuta el instalador `.exe`
-2. Sigue el asistente de instalación:
-   - ✅ Acepta los términos y condiciones
-   - ✅ Deja las opciones por defecto
-   - ✅ Instala Android SDK
-   - ✅ Instala Android Virtual Device (AVD)
-3. La instalación puede tardar 20-40 minutos
+## Comandos principales
 
-### Paso 3: Primera Configuración
-1. Abre Android Studio por primera vez
-2. Selecciona "Standard" en el tipo de instalación
-3. Espera a que descargue componentes adicionales
-4. **Importante**: Necesitas buena conexión a internet
+```powershell
+# Compilar y correr pruebas unitarias
+.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
-## 📂 Estructura del Proyecto
+# Instalar APK debug en dispositivo conectado por USB
+adb install -r app/build/outputs/apk/universal/debug/app-universal-debug.apk
 
-```
-MusicPlayer/
-├── app/
-│   ├── src/
-│   │   └── main/
-│   │       ├── java/com/musicplayer/
-│   │       │   ├── MainActivity.kt              # Actividad principal
-│   │       │   ├── data/
-│   │       │   │   ├── MusicRepository.kt       # Escanea música del dispositivo
-│   │       │   │   └── model/
-│   │       │   │       ├── Song.kt              # Modelo de canción
-│   │       │   │       ├── Playlist.kt          # Modelo de playlist
-│   │       │   │       └── MusicFolder.kt       # Modelo de carpeta
-│   │       │   ├── service/
-│   │       │   │   └── MusicService.kt          # Servicio de reproducción en segundo plano
-│   │       │   ├── utils/
-│   │       │   │   └── MusicPlayerController.kt # Controlador del reproductor
-│   │       │   └── ui/
-│   │       │       ├── theme/                   # Colores y estilos
-│   │       │       │   ├── Color.kt
-│   │       │       │   ├── Theme.kt
-│   │       │       │   └── Type.kt
-│   │       │       ├── components/              # Componentes reutilizables
-│   │       │       │   ├── SongItem.kt
-│   │       │       │   └── PlayerControls.kt
-│   │       │       └── screens/                 # Pantallas
-│   │       │           ├── SongsListScreen.kt
-│   │       │           ├── PlayerScreen.kt
-│   │       │           └── FoldersScreen.kt
-│   │       ├── res/                             # Recursos (iconos, strings, etc.)
-│   │       └── AndroidManifest.xml              # Configuración y permisos
-│   └── build.gradle.kts                         # Dependencias del módulo
-├── gradle/                                      # Configuración de Gradle
-├── build.gradle.kts                             # Configuración del proyecto
-└── settings.gradle.kts                          # Configuración de módulos
+# Ver logs de Koda en el dispositivo
+adb logcat -s AndroidRuntime:E KodaPlayerController:* KodaEqualizer:*
 ```
 
-## 🔧 Cómo Abrir el Proyecto en Android Studio
+## Estructura del proyecto
 
-### Opción 1: Desde Android Studio
-1. Abre Android Studio
-2. Click en **"Open"** (no "New Project")
-3. Navega a la carpeta `MusicPlayer`
-4. Selecciona la carpeta y click en **"OK"**
-5. Espera a que Gradle sincronice (puede tardar 5-10 minutos la primera vez)
-
-### Opción 2: Desde el Explorador
-1. Ve a la carpeta `MusicPlayer`
-2. Haz doble click en cualquier archivo `.kt`
-3. Windows preguntará con qué abrir → Selecciona Android Studio
-
-## 📱 Cómo Probar en tu Celular
-
-### Preparar tu Celular
-1. **Activar Opciones de Desarrollador**:
-   - Ve a Configuración → Acerca del teléfono
-   - Toca 7 veces en "Número de compilación"
-   - Verás un mensaje "Eres desarrollador"
-
-2. **Activar Depuración USB**:
-   - Ve a Configuración → Opciones de desarrollador
-   - Activa "Depuración USB"
-
-3. **Conectar al PC**:
-   - Conecta tu celular con cable USB
-   - En el celular, acepta "Permitir depuración USB"
-
-### Ejecutar la App
-1. En Android Studio, arriba verás un botón verde ▶ (Run)
-2. Click en el botón
-3. Selecciona tu dispositivo de la lista
-4. Click en "OK"
-5. La app se instalará y abrirá automáticamente
-
-**Tiempo estimado**: 2-5 minutos la primera vez
-
-## 📦 Generar APK (Archivo Instalable)
-
-### APK de Debug (para pruebas)
-1. En Android Studio: **Build → Build Bundle(s) / APK(s) → Build APK(s)**
-2. Espera a que compile (1-3 minutos)
-3. Verás una notificación: "APK(s) generated successfully"
-4. Click en **"locate"** para ver el APK
-5. El APK estará en: `app/build/outputs/apk/debug/app-debug.apk`
-
-### APK de Release (para distribuir)
-1. **Build → Generate Signed Bundle / APK**
-2. Selecciona **APK** → Next
-3. **Crear una clave** (solo la primera vez):
-   - Click en "Create new..."
-   - Llena los campos:
-     - Key store path: Elige dónde guardar (ej: `C:\Users\TuNombre\my-key.jks`)
-     - Password: Crea una contraseña (¡guárdala!)
-     - Alias: "my-key"
-     - Validity: 25 años
-     - First and Last Name: Tu nombre
-   - Click "OK"
-4. Click "Next" → Selecciona "release" → "Finish"
-5. El APK estará en: `app/build/outputs/apk/release/app-release.apk`
-
-**⚠️ IMPORTANTE**: Guarda el archivo `.jks` y la contraseña. Los necesitarás para futuras actualizaciones.
-
-## 🎨 Personalización
-
-### Cambiar Colores
-Edita: `app/src/main/java/com/musicplayer/ui/theme/Color.kt`
-
-```kotlin
-val SpotifyGreen = Color(0xFF1DB954)  // Cambia este color
+```text
+app/src/main/java/com/musicplayer/
+├── MainActivity.kt                  # Punto de entrada, permisos, navegación y MiniPlayer
+├── data/
+│   ├── MusicRepository.kt           # Escaneo de audio local (MediaStore)
+│   ├── FavoritesRepository.kt       # Favoritos persistentes
+│   ├── SettingsRepository.kt        # Preferencias de tema
+│   ├── lyrics/LrcLibClient.kt       # Cliente HTTP ligero para LRCLIB
+│   └── model/                       # Song, Playlist, MusicFolder
+├── service/
+│   ├── MusicService.kt              # Servicio Media3 + MediaSession
+│   └── AudioSessionHolder.kt        # StateFlow con el audioSessionId real
+├── ui/
+│   ├── theme/                       # Paleta Koda, tipografía y esquema M3
+│   ├── components/                  # SongItem, PlayerControls, LyricsView
+│   └── screens/                     # SongsList, Folders, Player, Equalizer, Mixes, Settings
+└── utils/                           # MusicPlayerController, EqualizerManager, NetworkMonitor, LyricsParser, SmartPlaylistHelper
 ```
 
-### Cambiar Nombre de la App
-Edita: `app/src/main/res/values/strings.xml`
+## Hoja de ruta
 
-```xml
-<string name="app_name">Mi Reproductor</string>
-```
-
-### Cambiar Icono
-1. Click derecho en `res` → New → Image Asset
-2. Sube tu imagen (512x512 px recomendado)
-3. Click "Next" → "Finish"
-
-## 🐛 Solución de Problemas Comunes
-
-### Error: "SDK not found"
-**Solución**: 
-1. File → Project Structure → SDK Location
-2. Verifica que Android SDK esté instalado
-3. Si no, descárgalo desde SDK Manager
-
-### Error: "Gradle sync failed"
-**Solución**:
-1. File → Invalidate Caches → Invalidate and Restart
-2. Espera a que reinicie y sincronice
-
-### La app no encuentra música
-**Solución**:
-1. Verifica que diste permisos de almacenamiento
-2. Asegúrate de tener archivos MP3/M4A en tu celular
-3. Reinicia la app
-
-### Error al compilar: "Duplicate class"
-**Solución**:
-1. Build → Clean Project
-2. Build → Rebuild Project
-
-## 📚 Explicación del Código
-
-### 1. MainActivity.kt
-**Qué hace**: Es el punto de entrada de la app. Maneja:
-- Solicitud de permisos
-- Navegación entre pantallas
-- Inicialización del reproductor
-
-**Conceptos clave**:
-- `@Composable`: Funciones que crean UI
-- `remember`: Guarda estado entre recomposiciones
-- `LaunchedEffect`: Ejecuta código cuando se crea el componente
-
-### 2. MusicRepository.kt
-**Qué hace**: Escanea el dispositivo y obtiene todas las canciones.
-
-**Cómo funciona**:
-1. Usa `MediaStore` (API de Android para acceder a medios)
-2. Consulta la base de datos de medios del sistema
-3. Obtiene metadata: título, artista, duración, portada
-4. Retorna lista de objetos `Song`
-
-### 3. MusicService.kt
-**Qué hace**: Permite reproducción en segundo plano.
-
-**Cómo funciona**:
-1. Es un `Service` (componente de Android que corre en background)
-2. Usa `ExoPlayer` (reproductor de medios de Google)
-3. Crea una `MediaSession` (permite controles en notificación)
-4. Maneja foco de audio (pausa si llega una llamada)
-
-### 4. MusicPlayerController.kt
-**Qué hace**: Conecta la UI con el servicio de música.
-
-**Funciones principales**:
-- `setPlaylist()`: Carga canciones al reproductor
-- `playPause()`: Reproduce o pausa
-- `skipToNext()`: Siguiente canción
-- `seekTo()`: Busca a una posición
-
-### 5. Jetpack Compose (UI)
-**Qué es**: La forma moderna de crear interfaces en Android.
-
-**Ventajas**:
-- Código más simple y legible
-- Menos líneas que XML
-- Actualizaciones automáticas de UI
-- Animaciones fáciles
-
-**Ejemplo**:
-```kotlin
-@Composable
-fun MiBoton() {
-    Button(onClick = { /* acción */ }) {
-        Text("Click aquí")
-    }
-}
-```
-
-## 🎯 Próximas Mejoras a implementar
-
-### Ecualizador
-1. Usa `android.media.audiofx.Equalizer`
-2. Crea sliders para frecuencias (graves, medios, agudos)
-3. Guarda presets en DataStore
-
-### Letras de Canciones
-1. **Opción 1**: Lee archivos `.lrc` de la misma carpeta
-2. **Opción 2**: Integra API de letras (ej: Musixmatch)
-3. Muestra sincronizadas con la canción
-
-### Búsqueda
-1. Agrega un `TextField` en el top bar
-2. Filtra canciones con `songs.filter { it.title.contains(query) }`
-3. Muestra resultados en tiempo real
-
-## 📖 Recursos para Aprender Más
-
-- **Kotlin**: https://kotlinlang.org/docs/getting-started.html
-- **Jetpack Compose**: https://developer.android.com/jetpack/compose/tutorial
-- **Media3 (ExoPlayer)**: https://developer.android.com/guide/topics/media/media3
-- **Material Design 3**: https://m3.material.io/
-
-## 🎨 Captura de Pantalla
-
-<p align="center">
-  <img src="screenshots/foto_1.jpeg" width="280"/>
-</p>
-
-## 📄 Licencia
-
-Este proyecto es de uso personal.
-
----
-
-## 🎓 Conceptos que Aprendi
-
-Al completar este proyecto, ahora sabes:
-
-✅ **Android Basics**:
-- Estructura de un proyecto Android
-- AndroidManifest y permisos
-- Gradle y dependencias
-
-✅ **Kotlin**:
-- Clases y data classes
-- Coroutines (programación asíncrona)
-- Flow (streams de datos)
-
-✅ **Jetpack Compose**:
-- Composables y recomposición
-- State management
-- Material Design 3
-
-✅ **Arquitectura**:
-- Repository pattern
-- Service para background tasks
-- Separación de capas (UI, Data, Service)
-
-✅ **Media**:
-- MediaStore API
-- ExoPlayer
-- MediaSession
-
----
-
-**¡Felicidades! Has creado un reproductor de música profesional para Android.** 🎉
-
-Para cualquier duda, revisa los comentarios en el código. Cada archivo está ampliamente documentado.
+- **Fase 0 + P0** (Completada): Gradle Wrapper 8.2.1, R8/ABI splits, permisos Android 13/14, Logo 1 Vector XML, tests unitarios base.
+- **Fase 2** (En prueba): Rediseño Koda OLED, `AudioSessionHolder`, `LrcLibClient`, Shuffle/Repeat reales, controles pulidos y CI.
+- **Fase 3** (Pendiente): Room DB para caché instantánea de biblioteca, playlists persistentes, estadísticas, Crossfade, ReplayGain y `ViewModel`.
+- **Fase 4** (Pendiente): Módulo nativo Rust (FFT/waveform) + `RecognitionProvider` estilo Shazam (Chromaprint/AcoustID y proveedor comercial opcional, apagado por defecto).
+- **Fase 5** (Pendiente): Baseline Profiles, pruebas UI en Compose y Release firmado `v2.0.0`.

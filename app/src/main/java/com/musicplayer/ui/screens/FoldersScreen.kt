@@ -1,9 +1,11 @@
 package com.musicplayer.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
@@ -43,6 +45,7 @@ fun FoldersScreen(
             modifier = modifier
         )
     } else {
+        BackHandler { selectedFolder = null }
         // Vista de canciones en la carpeta seleccionada
         FolderSongsView(
             folder = selectedFolder!!,
@@ -102,9 +105,13 @@ private fun FoldersList(
         
         // Lista
         LazyColumn(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp)
         ) {
-            items(folders) { folder ->
+            items(
+                items = folders,
+                key = { it.path }
+            ) { folder ->
                 FolderItem(
                     folder = folder,
                     onClick = { onFolderClick(folder) }
@@ -169,7 +176,6 @@ private fun FolderItem(
 /**
  * Vista de canciones dentro de una carpeta
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FolderSongsView(
     folder: MusicFolder,
@@ -178,39 +184,49 @@ private fun FolderSongsView(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(folder.name)
-                        Text(
-                            text = "${folder.songCount} canciones",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(paddingValues)
+    Column(modifier = modifier.fillMaxSize()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp
         ) {
-            items(folder.songs.size) { index ->
-                val song = folder.songs[index]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Volver a carpetas"
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = folder.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${folder.songCount} canciones",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+            itemsIndexed(
+                items = folder.songs,
+                key = { _, song -> song.id }
+            ) { index, song ->
                 SongItem(
                     song = song,
                     onClick = { onSongClick(index) },

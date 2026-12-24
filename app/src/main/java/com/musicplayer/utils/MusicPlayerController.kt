@@ -33,6 +33,11 @@ class MusicPlayerController(private val context: Context) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var pendingRequest: Pair<List<Song>, Int>? = null
+    private var pendingRestore: Pair<Song, Long>? = null
+    private var lastRecordedSongId: Long? = null
+
+    /** Callback opcional para registrar historial real en Room DB. */
+    var onSongPlayed: ((Song) -> Unit)? = null
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
@@ -62,6 +67,8 @@ class MusicPlayerController(private val context: Context) {
     val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
 
     private var sleepTimerJob: Job? = null
+    private var fadeJob: Job? = null
+    private var crossfadeSeconds: Int = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun initialize() {
@@ -83,10 +90,14 @@ class MusicPlayerController(private val context: Context) {
                 _repeatMode.value = controller.repeatMode
                 setupPlayerListener(controller)
 
-                // Aplicar cola pendiente si el usuario pulsó antes de conectar
+                // Aplicar cola pendiente o restaurar última pista pausada
                 pendingRequest?.let { (songs, index) ->
                     pendingRequest = null
+                    pendingRestore = null
                     applyPlaylist(controller, songs, index)
+                } ?: pendingRestore?.let { (song, posMs) ->
+                    pendingRestore = null
+                    applyRestoredTrack(controller, song, posMs)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error conectando MediaController", e)
@@ -100,10 +111,16 @@ class MusicPlayerController(private val context: Context) {
         controller.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
+                if (isPlaying) {
+                    notifySongPlayedIfNeeded(_currentSong.value)
+                }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 updateCurrentSong()
+                if (_isPlaying.value) {
+                    notifySongPlayedIfNeeded(_currentSong.value)
+                }
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -122,14 +139,88 @@ class MusicPlayerController(private val context: Context) {
         _playlist.value = songs
         _currentIndex.value = safeIndex
         _currentSong.value = songs[safeIndex]
+        lastRecordedSongId = null
 
         val controller = mediaController
         if (controller == null) {
             // Guardar para reproducir automáticamente al terminar de conectar
             pendingRequest = songs to safeIndex
+            pendingRestore = null
             return
         }
         applyPlaylist(controller, songs, safeIndex)
+    }
+
+    /**
+     * Restaura la última canción reproducida (O07) en pausa para que el usuario
+     * reanude exactamente donde se quedó al pulsar Play.
+     */
+    fun restoreLastTrack(song: Song, positionMs: Long) {
+        if (_currentSong.value != null) return
+        _playlist.value = listOf(song)
+        _currentIndex.value = 0
+        _currentSong.value = song
+        _currentPosition.value = positionMs.coerceAtLeast(0L)
+
+        val controller = mediaController
+        if (controller == null) {
+            pendingRestore = song to positionMs.coerceAtLeast(0L)
+            return
+        }
+        applyRestoredTrack(controller, song, positionMs.coerceAtLeast(0L))
+    }
+
+    private fun applyRestoredTrack(controller: MediaController, song: Song, positionMs: Long) {
+        val item = MediaItem.Builder()
+            .setUri(song.uri)
+            .setMediaId(song.id.toString())
+            .build()
+        controller.setMediaItems(listOf(item), 0, positionMs.coerceAtLeast(0L))
+        controller.playWhenReady = false
+        controller.prepare()
+    }
+
+    /** M08: Inserta una canción para sonar justo después de la actual. */
+    fun playNext(song: Song) {
+        val currentList = _playlist.value.toMutableList()
+        if (currentList.isEmpty()) {
+            setPlaylist(listOf(song), 0)
+            return
+        }
+        val insertIndex = (_currentIndex.value + 1).coerceIn(0, currentList.size)
+        currentList.add(insertIndex, song)
+        _playlist.value = currentList
+
+        val item = MediaItem.Builder()
+            .setUri(song.uri)
+            .setMediaId(song.id.toString())
+            .build()
+        mediaController?.addMediaItem(insertIndex, item)
+    }
+
+    /** M08: Añade una canción al final de la cola actual. */
+    fun addToQueue(song: Song) {
+        val currentList = _playlist.value.toMutableList()
+        if (currentList.isEmpty()) {
+            setPlaylist(listOf(song), 0)
+            return
+        }
+        currentList.add(song)
+        _playlist.value = currentList
+
+        val item = MediaItem.Builder()
+            .setUri(song.uri)
+            .setMediaId(song.id.toString())
+            .build()
+        mediaController?.addMediaItem(item)
+    }
+
+    private fun notifySongPlayedIfNeeded(song: Song?) {
+        if (song == null) return
+        if (lastRecordedSongId != song.id) {
+            lastRecordedSongId = song.id
+            onSongPlayed?.invoke(song)
+        }
     }
 
     private fun applyPlaylist(controller: MediaController, songs: List<Song>, startIndex: Int) {
@@ -228,7 +319,50 @@ class MusicPlayerController(private val context: Context) {
         sleepTimerJob = null
     }
 
+    /** Configura transición suave de volumen (M10) sin duplicar ExoPlayer en RAM. */
+    fun setCrossfadeSeconds(seconds: Int) {
+        crossfadeSeconds = seconds.coerceIn(0, 12)
+        if (crossfadeSeconds == 0) {
+            fadeJob?.cancel()
+            mediaController?.volume = 1f
+        } else {
+            restartCrossfadeMonitor()
+        }
+    }
+
+    private fun restartCrossfadeMonitor() {
+        fadeJob?.cancel()
+        if (crossfadeSeconds <= 0) {
+            mediaController?.volume = 1f
+            return
+        }
+        fadeJob = scope.launch {
+            while (true) {
+                val controller = mediaController
+                if (controller == null || !controller.isPlaying) {
+                    delay(400L)
+                    continue
+                }
+                val dur = controller.duration
+                val pos = controller.currentPosition
+                val fadeMs = crossfadeSeconds * 1000L
+                val targetVol = when {
+                    dur == C.TIME_UNSET || dur <= fadeMs * 2 -> 1f
+                    pos < fadeMs -> (pos.toFloat() / fadeMs).coerceIn(0.15f, 1f)
+                    dur - pos < fadeMs -> ((dur - pos).toFloat() / fadeMs).coerceIn(0.15f, 1f)
+                    else -> 1f
+                }
+                if (kotlin.math.abs(controller.volume - targetVol) > 0.02f) {
+                    controller.volume = targetVol
+                }
+                delay(120L)
+            }
+        }
+    }
+
     fun release() {
+        fadeJob?.cancel()
+        fadeJob = null
         cancelSleepTimer()
         scope.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }

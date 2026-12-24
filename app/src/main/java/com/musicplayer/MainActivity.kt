@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,21 +63,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.annotation.ExperimentalCoilApi
 import coil.compose.AsyncImage
+import coil.imageLoader
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.musicplayer.data.FavoritesRepository
+import com.musicplayer.data.LyricsNetworkPolicy
 import com.musicplayer.data.MusicRepository
 import com.musicplayer.data.SettingsRepository
+import com.musicplayer.data.db.LibraryDatabaseRepository
+import com.musicplayer.data.db.ListeningStats
 import com.musicplayer.data.model.MusicFolder
 import com.musicplayer.data.model.Song
+import com.musicplayer.data.recognition.RecognitionBackend
 import com.musicplayer.service.AudioSessionHolder
 import com.musicplayer.ui.screens.EqualizerScreen
 import com.musicplayer.ui.screens.FoldersScreen
+import com.musicplayer.ui.screens.LibraryScreen
 import com.musicplayer.ui.screens.PlayerScreen
+import com.musicplayer.ui.screens.RadarScreen
 import com.musicplayer.ui.screens.SettingsScreen
 import com.musicplayer.ui.screens.SmartFeaturesScreen
-import com.musicplayer.ui.screens.SongsListScreen
 import com.musicplayer.ui.theme.MusicPlayerTheme
 import com.musicplayer.utils.EqualizerManager
 import com.musicplayer.utils.MusicPlayerController
@@ -85,6 +95,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private lateinit var musicRepository: MusicRepository
+    private lateinit var libraryDbRepository: LibraryDatabaseRepository
     private lateinit var playerController: MusicPlayerController
     private lateinit var equalizerManager: EqualizerManager
     private lateinit var favoritesRepository: FavoritesRepository
@@ -92,23 +103,31 @@ class MainActivity : ComponentActivity() {
     private lateinit var networkMonitor: NetworkMonitor
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Cambia al tema sólido OLED tras mostrar el splash instantáneo
+        setTheme(R.style.Theme_Koda_Main)
         super.onCreate(savedInstanceState)
 
-        // Inicialización mínima en frío (las funciones pesadas permanecen lazy)
+        // Inicialización mínima en frío (funciones pesadas permanecen lazy)
         musicRepository = MusicRepository(this)
+        libraryDbRepository = LibraryDatabaseRepository(this)
         favoritesRepository = FavoritesRepository(this)
         settingsRepository = SettingsRepository(this)
         networkMonitor = NetworkMonitor(this)
         equalizerManager = EqualizerManager() // Lazy: no toca audioSession global 0
 
-        playerController = MusicPlayerController(this)
-        playerController.initialize()
+        playerController = MusicPlayerController(this).also { controller ->
+            controller.onSongPlayed = { song ->
+                lifecycleScope.launch { libraryDbRepository.recordPlay(song) }
+            }
+        }
 
         setContent {
             val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
-            MusicPlayerTheme(darkTheme = isDarkTheme) {
+            val dynamicColor by settingsRepository.dynamicColor.collectAsState()
+            MusicPlayerTheme(darkTheme = isDarkTheme, dynamicColor = dynamicColor) {
                 KodaApp(
                     musicRepository = musicRepository,
+                    libraryDbRepository = libraryDbRepository,
                     favoritesRepository = favoritesRepository,
                     settingsRepository = settingsRepository,
                     playerController = playerController,
@@ -117,6 +136,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+
+        // Aplazar enlace con MusicService para no retrasar el primer fotograma
+        window.decorView.post { playerController.initialize() }
     }
 
     override fun onStart() {
@@ -125,6 +147,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Persistir última canción y posición (O07)
+        playerController.currentSong.value?.let { song ->
+            settingsRepository.saveLastPlayback(song.id, playerController.getCurrentPosition())
+        }
         networkMonitor.stop()
         super.onStop()
     }
@@ -136,10 +162,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class, ExperimentalCoilApi::class)
 @Composable
 fun KodaApp(
     musicRepository: MusicRepository,
+    libraryDbRepository: LibraryDatabaseRepository,
     favoritesRepository: FavoritesRepository,
     settingsRepository: SettingsRepository,
     playerController: MusicPlayerController,
@@ -153,20 +180,97 @@ fun KodaApp(
 
     var showPlayerScreen by rememberSaveable { mutableStateOf(false) }
     var showEqualizerScreen by rememberSaveable { mutableStateOf(false) }
+    var showRadarScreen by rememberSaveable { mutableStateOf(false) }
 
     val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
+    val dynamicColor by settingsRepository.dynamicColor.collectAsState()
+    val minDurationSeconds by settingsRepository.minDurationSeconds.collectAsState()
+    val crossfadeSeconds by settingsRepository.crossfadeSeconds.collectAsState()
+    val lyricsNetworkPolicy by settingsRepository.lyricsNetworkPolicy.collectAsState()
+    val recognitionBackend by settingsRepository.recognitionBackend.collectAsState()
+    val audDApiKey by settingsRepository.audDApiKey.collectAsState()
+    val acoustIdApiKey by settingsRepository.acoustIdApiKey.collectAsState()
+    val activeApiKey = if (recognitionBackend == RecognitionBackend.COMMERCIAL_AUDD) audDApiKey else acoustIdApiKey
+
+    LaunchedEffect(crossfadeSeconds) {
+        playerController.setCrossfadeSeconds(crossfadeSeconds)
+    }
     var hasPermission by remember { mutableStateOf(false) }
+    var cacheSizeLabel by remember { mutableStateOf("0 KB") }
 
     val currentSong by playerController.currentSong.collectAsState()
     val isPlaying by playerController.isPlaying.collectAsState()
     val shuffleEnabled by playerController.shuffleEnabled.collectAsState()
     val repeatMode by playerController.repeatMode.collectAsState()
+    val controllerPlaylist by playerController.playlist.collectAsState()
     val audioSessionId by AudioSessionHolder.sessionId.collectAsState()
     val networkStatus by networkMonitor.status.collectAsState()
     val favoriteIds by favoritesRepository.favoriteIds.collectAsState()
+    val playlists by libraryDbRepository.playlistSummaries.collectAsState(initial = emptyList())
+    val recentHistory by libraryDbRepository.recentHistory.collectAsState(initial = emptyList())
+    val listeningStats by libraryDbRepository.listeningStats.collectAsState(initial = ListeningStats())
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val allowAutoLyricsFetch = when (lyricsNetworkPolicy) {
+        LyricsNetworkPolicy.WIFI_ONLY -> networkStatus.isConnected && networkStatus.isWifi
+        LyricsNetworkPolicy.WIFI_AND_MOBILE -> networkStatus.isConnected
+        LyricsNetworkPolicy.OFFLINE_ONLY -> false
+    }
+
+    val refreshCacheLabel: () -> Unit = {
+        val loader: ImageLoader = context.imageLoader
+        val bytes = (loader.memoryCache?.size?.toLong() ?: 0L) +
+            (loader.diskCache?.size ?: 0L)
+        cacheSizeLabel = when {
+            bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024f * 1024f))
+            bytes >= 1024L -> "${bytes / 1024L} KB"
+            else -> "0 KB"
+        }
+    }
+
+    val reloadLibrary: (Int, Boolean) -> Unit = { minSec, showToast ->
+        scope.launch {
+            // Carga instantánea desde caché Room si aún está vacía la lista en memoria
+            if (songs.isEmpty() && !showToast) {
+                val cached = libraryDbRepository.getCachedSongs()
+                if (cached.isNotEmpty()) {
+                    songs = cached
+                    folders = musicRepository.getMusicFolders(cached)
+                    val lastId = settingsRepository.getLastSongId()
+                    val lastSong = cached.firstOrNull { it.id == lastId }
+                    if (lastSong != null) {
+                        playerController.restoreLastTrack(lastSong, settingsRepository.getLastPositionMs())
+                    }
+                }
+            }
+
+            // Sincronización real desde MediaStore -> Room DB
+            val loadedSongs = musicRepository.getAllSongs(minDurationMs = minSec * 1000L)
+            songs = loadedSongs
+            folders = musicRepository.getMusicFolders(loadedSongs)
+            libraryDbRepository.syncSongs(loadedSongs)
+
+            val lastId = settingsRepository.getLastSongId()
+            if (playerController.currentSong.value == null && lastId > 0L) {
+                loadedSongs.firstOrNull { it.id == lastId }?.let { lastSong ->
+                    playerController.restoreLastTrack(lastSong, settingsRepository.getLastPositionMs())
+                }
+            }
+
+            if (showToast) {
+                val msg = if (loadedSongs.size == 1) "Biblioteca actualizada: 1 canción" else "Biblioteca actualizada: ${loadedSongs.size} canciones"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 3) {
+            refreshCacheLabel()
+        }
+    }
 
     // Enlace perezoso del ecualizador cuando el usuario abre la pantalla EQ y hay sesión real
     LaunchedEffect(showEqualizerScreen, audioSessionId) {
@@ -191,11 +295,7 @@ fun KodaApp(
         }
         hasPermission = isStorageGranted
         if (hasPermission) {
-            scope.launch {
-                val loadedSongs = musicRepository.getAllSongs()
-                songs = loadedSongs
-                folders = musicRepository.getMusicFolders(loadedSongs)
-            }
+            reloadLibrary(minDurationSeconds, false)
         }
     }
 
@@ -209,9 +309,7 @@ fun KodaApp(
 
         if (storageAlreadyGranted) {
             hasPermission = true
-            val loadedSongs = musicRepository.getAllSongs()
-            songs = loadedSongs
-            folders = musicRepository.getMusicFolders(loadedSongs)
+            reloadLibrary(minDurationSeconds, false)
         } else {
             permissionsState.launchMultiplePermissionRequest()
         }
@@ -231,14 +329,26 @@ fun KodaApp(
             )
         }
 
+        showRadarScreen -> RadarScreen(
+            activeBackend = recognitionBackend,
+            apiKey = activeApiKey,
+            networkStatus = networkStatus,
+            onBack = { showRadarScreen = false },
+            onOpenSettings = {
+                showRadarScreen = false
+                selectedTab = 3
+            }
+        )
+
         showPlayerScreen -> PlayerScreen(
             currentSong = currentSong,
-            playlist = currentPlaylist,
+            playlist = if (controllerPlaylist.isNotEmpty()) controllerPlaylist else currentPlaylist,
             isPlaying = isPlaying,
             isFavorite = currentSong?.let { favoriteIds.contains(it.id.toString()) } == true,
             shuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
             isOnline = networkStatus.isConnected,
+            allowAutoLyricsFetch = allowAutoLyricsFetch,
             onToggleFavorite = { currentSong?.let { favoritesRepository.toggleFavorite(it.id) } },
             onToggleShuffle = { playerController.toggleShuffle() },
             onCycleRepeat = { playerController.cycleRepeatMode() },
@@ -293,6 +403,9 @@ fun KodaApp(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { showRadarScreen = true }) {
+                            Icon(Icons.Default.Mic, contentDescription = "Radar Musical")
+                        }
                         IconButton(onClick = { showEqualizerScreen = true }) {
                             Icon(Icons.Default.GraphicEq, contentDescription = "Ecualizador")
                         }
@@ -357,12 +470,63 @@ fun KodaApp(
         ) { paddingValues ->
             Box(modifier = Modifier.padding(paddingValues)) {
                 when (selectedTab) {
-                    0 -> SongsListScreen(
+                    0 -> LibraryScreen(
                         songs = songs,
                         currentSong = currentSong,
+                        favoriteIds = favoriteIds,
+                        playlists = playlists,
+                        recentHistory = recentHistory,
+                        listeningStats = listeningStats,
+                        observePlaylistSongIds = { id -> libraryDbRepository.observePlaylistSongIds(id) },
                         onSongClick = { playlist, index ->
                             currentPlaylist = playlist
                             playerController.setPlaylist(playlist, index)
+                        },
+                        onPlayNext = { song ->
+                            playerController.playNext(song)
+                            Toast.makeText(context, "A continuación: ${song.title}", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddToQueue = { song ->
+                            playerController.addToQueue(song)
+                            Toast.makeText(context, "Añadida a la cola: ${song.title}", Toast.LENGTH_SHORT).show()
+                        },
+                        onToggleFavorite = { song -> favoritesRepository.toggleFavorite(song.id) },
+                        onCreatePlaylist = { name, desc ->
+                            scope.launch {
+                                libraryDbRepository.createPlaylist(name, desc)
+                                Toast.makeText(context, "Playlist \"$name\" creada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onUpdatePlaylist = { id, name, desc ->
+                            scope.launch {
+                                libraryDbRepository.updatePlaylist(id, name, desc)
+                                Toast.makeText(context, "Playlist actualizada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDeletePlaylist = { id ->
+                            scope.launch {
+                                libraryDbRepository.deletePlaylist(id)
+                                Toast.makeText(context, "Playlist eliminada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onAddSongToPlaylist = { playlistId, song ->
+                            scope.launch {
+                                val added = libraryDbRepository.addSongToPlaylist(playlistId, song.id)
+                                val msg = if (added) "Añadida a la playlist" else "Ya estaba en la playlist"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onRemoveSongFromPlaylist = { playlistId, songId ->
+                            scope.launch { libraryDbRepository.removeSongFromPlaylist(playlistId, songId) }
+                        },
+                        onMoveSongInPlaylist = { playlistId, fromIdx, toIdx ->
+                            scope.launch { libraryDbRepository.moveSongInPlaylist(playlistId, fromIdx, toIdx) }
+                        },
+                        onClearHistory = {
+                            scope.launch {
+                                libraryDbRepository.clearHistory()
+                                Toast.makeText(context, "Historial limpiado", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
 
@@ -388,7 +552,50 @@ fun KodaApp(
 
                     3 -> SettingsScreen(
                         isDarkTheme = isDarkTheme,
-                        onToggleTheme = { settingsRepository.toggleTheme() }
+                        dynamicColor = dynamicColor,
+                        minDurationSeconds = minDurationSeconds,
+                        crossfadeSeconds = crossfadeSeconds,
+                        lyricsNetworkPolicy = lyricsNetworkPolicy,
+                        recognitionBackend = recognitionBackend,
+                        activeApiKey = activeApiKey,
+                        networkStatus = networkStatus,
+                        songCount = songs.size,
+                        folderCount = folders.size,
+                        cacheSizeLabel = cacheSizeLabel,
+                        onToggleTheme = { settingsRepository.toggleTheme() },
+                        onToggleDynamicColor = { settingsRepository.toggleDynamicColor() },
+                        onSetMinDurationSeconds = { seconds ->
+                            settingsRepository.setMinDurationSeconds(seconds)
+                            reloadLibrary(seconds, true)
+                        },
+                        onSetCrossfadeSeconds = { seconds ->
+                            settingsRepository.setCrossfadeSeconds(seconds)
+                            val msg = if (seconds == 0) "Crossfade desactivado" else "Crossfade: ${seconds}s"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
+                        onSetLyricsNetworkPolicy = { policy ->
+                            settingsRepository.setLyricsNetworkPolicy(policy)
+                        },
+                        onSetRecognitionBackend = { backend ->
+                            settingsRepository.setRecognitionBackend(backend)
+                        },
+                        onSaveApiKey = { key ->
+                            if (recognitionBackend == RecognitionBackend.COMMERCIAL_AUDD) {
+                                settingsRepository.setAudDApiKey(key)
+                            } else {
+                                settingsRepository.setAcoustIdApiKey(key)
+                            }
+                            Toast.makeText(context, "Clave guardada localmente", Toast.LENGTH_SHORT).show()
+                        },
+                        onOpenRadar = { showRadarScreen = true },
+                        onRescanLibrary = { reloadLibrary(minDurationSeconds, true) },
+                        onOpenEqualizer = { showEqualizerScreen = true },
+                        onClearImageCache = {
+                            context.imageLoader.memoryCache?.clear()
+                            context.imageLoader.diskCache?.clear()
+                            refreshCacheLabel()
+                            Toast.makeText(context, "Caché de portadas limpiada", Toast.LENGTH_SHORT).show()
+                        }
                     )
                 }
             }

@@ -1,74 +1,90 @@
-# Koda — Reproductor de Música para Android (v2.0)
+# Koda — Reproductor de Música para Android (v2.0.0)
 
-Reproductor de música local para Android construido con **Kotlin**, **Jetpack Compose**, **Material Design 3** y **AndroidX Media3 (ExoPlayer)**. Diseñado con foco en **fluidez**, **bajo peso** y **módulos pesados bajo demanda** (carga perezosa).
+Reproductor de música local para Android construido con **Kotlin**, **Jetpack Compose**, **Material Design 3**, **Room DB** y **AndroidX Media3 (ExoPlayer)**. Diseñado para ser **rápido**, **ligero** y con **módulos pesados bajo demanda** (carga perezosa).
 
-> [!NOTE]
-> La investigación completa de arquitectura, rendimiento, diseño premium, reconocimiento acústico y plan maestro se encuentra en [`docs/investigacion/`](docs/investigacion/README.md).
+> Documentación técnica e ideas del producto:
+> - [`docs/investigacion/README.md`](docs/investigacion/README.md) — auditoría, benchmark, arquitectura y diseño.
+> - [`docs/investigacion/07-vision-y-backlog-del-producto.md`](docs/investigacion/07-vision-y-backlog-del-producto.md) — visión completa, módulos (`M01–O08`) y hoja de ruta en 4 etapas.
+> - [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md) — guía segura para firmar el APK/AAB de release.
 
-## Características actuales (v2.0 — Fase 2)
+## Funcionalidades incluidas (v2.0.0 — Fases 0–5)
 
-- **Biblioteca local instantánea**: escaneo automático mediante `MediaStore` con búsqueda en tiempo real y navegación por **Carpetas**.
-- **Reproducción en segundo plano**: servicio Media3 (`MusicService`) con notificación multimedia, foco de audio y limpieza segura en `onTaskRemoved`.
-- **Controles reales de cola**: **Shuffle** y **Repeat** (`Off` / `All` / `One`) conectados directamente a Media3, temporizador de apagado y favoritos persistentes.
-- **Letras sincronizadas**:
-  - Carga local de archivos `.lrc` mediante el selector del sistema (SAF).
-  - Consulta perezosa a **LRCLIB** solo cuando abres la vista de letras y hay conexión.
-- **Ecualizador real y perezoso**: enlazado al `audioSessionId` real de `ExoPlayer` (`AudioSessionHolder`) únicamente al abrir la pantalla del ecualizador.
-- **Detección automática de red**: indicador en vivo (`Wi-Fi` / `Datos` / `Offline`) gestionado con `NetworkMonitor`.
-- **Interfaz Koda OLED**: tema oscuro/claro, paleta Koda, soporte de color dinámico en Android 12+ y mini reproductor flotante.
-- **Identidad visual propia**: ícono adaptativo vectorial **Logo 1 ("Onda Coda")** en XML puro (sin PNG pesados).
+### Reproducción y audio
+- **Reproducción en segundo plano**: `MusicService` (`MediaSessionService`) con controles en notificación, foco de audio y limpieza segura en `onTaskRemoved`.
+- **Controles reales de cola**: **Shuffle** y **Repeat** (`Off` / `All` / `One`) en Media3, **Reproducir a continuación** y **Añadir a la cola** (`M08`) sincronizados en vivo con el panel `Cola`.
+- **Recuperar última reproducción (`O07`)**: guarda pista y posición en `onStop()` y la restaura pausada en el `MiniPlayer`.
+- **Crossfade suave (`M10`)**: transición de volumen configurable (`Off / 2s / 4s / 6s / 8s`) sin duplicar `ExoPlayer` en RAM.
+- **Ecualizador real y perezoso**: enlazado al `audioSessionId` de `ExoPlayer` únicamente al abrir la pantalla del ecualizador.
+- **Temporizador de apagado** y **favoritos persistentes**.
 
-## Tamaño y rendimiento
+### Biblioteca local (Room DB)
+- **Caché instantánea (`koda.db`)**: carga inmediata al abrir mientras `MediaStore` resincroniza en segundo plano.
+- **Secciones internas**: `Canciones`, `Favoritas`, `Álbumes`, `Artistas`, **`Playlists`** e **`Historial`**.
+- **Playlists completas (`B04–B08`)**: crear, editar, eliminar, agregar/quitar pistas y reordenar (`↑` / `↓`).
+- **Historial y estadísticas locales (`B09`, `P05`, `P07–P08`, `P10`)**: reproducciones totales, últimos 30 días, tiempo escuchado y top artistas.
+- **Carpetas** con navegación y `BackHandler`, **Mixes** por ánimo/tiempo y búsqueda en tiempo real.
 
-- **Límite de CI**: `<= 50 MB` para el APK de release.
-- **Arquitectura ligera**: inicialización mínima en frío (`MainActivity.onCreate`), R8 Full Mode, `shrinkResources` y división por ABI (`arm64-v8a`, `armeabi-v7a`, `universal`).
-- **Módulos pesados opcionales**: ecualizador y consultas de letras se activan bajo demanda.
-- **APK release actual (Fase 2 medido)**: **`2.42 MB`** por ABI / universal sin firmar (debug: `17.97 MB`).
+### Letras, red y Radar Musical
+- **Letras sincronizadas**: archivo `.lrc` local (SAF) + **LRCLIB** bajo demanda respetando la política elegida (`Solo Wi-Fi` / `Wi-Fi y datos` / `Solo local`).
+- **Detección automática de red** (`Wi-Fi` / `Datos` / `Offline`).
+- **Radar Musical (`D14` — estilo Shazam, apagado/lazy por defecto)**:
+  - Captura mono PCM `16 kHz` (máx. `6 s`) solo al pulsar el botón; `RECORD_AUDIO` **nunca** se pide al arrancar la app.
+  - Dos proveedores intercambiables: **AcoustID (abierto)** (conector preparado para el módulo nativo opcional `fpcalc`) y **AudD (HTTPS)** (envío WAV multipart con API key local).
 
-## Requisitos de compilación (sin Android Studio)
+### Experiencia visual y Ajustes
+- **Splash OLED instantáneo**: obsidiana `#0B0D14` + logo vectorial **Onda Coda** (sin pantalla blanca de arranque).
+- **Tema oscuro OLED / claro**, soporte **Material You** (Android 12+) y mini reproductor flotante.
+- **`Ajustes` completos**: apariencia, duración mínima de pista (`Todo / 15s / 30s / 45s / 60s`), `Crossfade`, `Radar Musical`, política `LRCLIB`, rescan de biblioteca, limpieza de caché de portadas y `Acerca de`.
+
+## Métricas medidas en dispositivo real (`HUAWEI P20 lite`, Android 9 / API 28, `arm64-v8a`)
+
+| Métrica | Antes (Debug, tema Light) | Actual (`v2.0.0` Release R8) |
+| --- | --- | --- |
+| **Arranque en frío (`ThisTime`)** | `8,769 ms` (`8.8 s`) | **`1,308 ms` (`1.31 s`)** |
+| **Pantalla inicial** | Blanca (`#FFFFFF`) | **OLED `#0B0D14` + Onda Coda** |
+| **Tamaño APK Release** | — | **`2.53 MB`** (límite CI: `<= 50 MB`) |
+| **Pruebas unitarias JVM** | 0 | **7 / 7 pasando** |
+| **Crashes / `SecurityException`** | Crash en `HorizontalPager` + `albumthumbs` | **0** |
+
+## Requisitos y comandos (sin Android Studio)
 
 - **JDK 17** (Temurin / OpenJDK 17)
 - **Android SDK** (`platforms;android-34`, `build-tools;34.0.0`, `platform-tools`)
-- Variable de entorno `ANDROID_HOME` apuntando al SDK
-
-## Comandos principales
+- Variable `ANDROID_HOME` configurada
 
 ```powershell
-# Compilar y correr pruebas unitarias
+# Compilar y ejecutar pruebas unitarias
 .\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
-# Instalar APK debug en dispositivo conectado por USB
+# Instalar APK debug en celular por USB
 adb install -r app/build/outputs/apk/universal/debug/app-universal-debug.apk
 
-# Ver logs de Koda en el dispositivo
+# Ver logs de Koda
 adb logcat -s AndroidRuntime:E KodaPlayerController:* KodaEqualizer:*
 ```
 
-## Estructura del proyecto
+## Estructura principal
 
 ```text
 app/src/main/java/com/musicplayer/
-├── MainActivity.kt                  # Punto de entrada, permisos, navegación y MiniPlayer
+├── MainActivity.kt                  # Arranque diferido, navegación y estado principal
 ├── data/
-│   ├── MusicRepository.kt           # Escaneo de audio local (MediaStore)
+│   ├── MusicRepository.kt           # MediaStore seguro (API 24–34)
 │   ├── FavoritesRepository.kt       # Favoritos persistentes
-│   ├── SettingsRepository.kt        # Preferencias de tema
+│   ├── SettingsRepository.kt        # Tema, duración mínima, Crossfade, LRCLIB, Radar y O07
+│   ├── db/                          # Room DB: caché, playlists, historial y estadísticas
 │   ├── lyrics/LrcLibClient.kt       # Cliente HTTP ligero para LRCLIB
+│   ├── recognition/                 # RecognitionProvider, AudioCaptureHelper, AcoustID y AudD
 │   └── model/                       # Song, Playlist, MusicFolder
-├── service/
-│   ├── MusicService.kt              # Servicio Media3 + MediaSession
-│   └── AudioSessionHolder.kt        # StateFlow con el audioSessionId real
+├── service/                         # MusicService (Media3) y AudioSessionHolder
 ├── ui/
-│   ├── theme/                       # Paleta Koda, tipografía y esquema M3
-│   ├── components/                  # SongItem, PlayerControls, LyricsView
-│   └── screens/                     # SongsList, Folders, Player, Equalizer, Mixes, Settings
+│   ├── theme/                       # Paleta Koda OLED y Material 3
+│   ├── components/                  # SongItem (menú ⋮), PlayerControls, LyricsView
+│   └── screens/                     # Library, Folders, Player, Equalizer, Radar, Mixes, Settings
 └── utils/                           # MusicPlayerController, EqualizerManager, NetworkMonitor, LyricsParser, SmartPlaylistHelper
 ```
 
-## Hoja de ruta
-
-- **Fase 0 + P0** (Completada): Gradle Wrapper 8.2.1, R8/ABI splits, permisos Android 13/14, Logo 1 Vector XML, tests unitarios base.
-- **Fase 2** (En prueba): Rediseño Koda OLED, `AudioSessionHolder`, `LrcLibClient`, Shuffle/Repeat reales, controles pulidos y CI.
-- **Fase 3** (Pendiente): Room DB para caché instantánea de biblioteca, playlists persistentes, estadísticas, Crossfade, ReplayGain y `ViewModel`.
-- **Fase 4** (Pendiente): Módulo nativo Rust (FFT/waveform) + `RecognitionProvider` estilo Shazam (Chromaprint/AcoustID y proveedor comercial opcional, apagado por defecto).
-- **Fase 5** (Pendiente): Baseline Profiles, pruebas UI en Compose y Release firmado `v2.0.0`.
+## Próximas etapas (ver `07-vision-y-backlog-del-producto.md`)
+- **Módulo nativo opcional (Rust/NDK)**: `fpcalc`/Chromaprint para completar el backend abierto `AcoustID` y waveform FFT de alta velocidad.
+- **Baseline Profiles y pruebas UI Compose** para optimización adicional de arranque en dispositivos gama media/baja.
+- **Etapas 2–4**: widgets, resumen anual, recomendaciones inteligentes, IA musical opcional y plataforma para artistas independientes.

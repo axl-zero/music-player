@@ -66,6 +66,7 @@ fun PlayerScreen(
     shuffleEnabled: Boolean,
     repeatMode: Int,
     isOnline: Boolean,
+    allowAutoLyricsFetch: Boolean,
     onToggleFavorite: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -135,9 +136,9 @@ fun PlayerScreen(
         }
     }
 
-    // Carga automática de letras solo cuando el usuario abre la pestaña de Letras y hay red
-    LaunchedEffect(pagerState.currentPage, currentSong?.id, isOnline) {
-        if (pagerState.currentPage == 1 && currentSong != null && currentLyrics.isEmpty() && isOnline && !attemptedOnline) {
+    // Carga automática de letras solo cuando se abre Letras, hay red y la política lo permite
+    LaunchedEffect(pagerState.currentPage, currentSong?.id, isOnline, allowAutoLyricsFetch) {
+        if (pagerState.currentPage == 1 && currentSong != null && currentLyrics.isEmpty() && isOnline && allowAutoLyricsFetch && !attemptedOnline) {
             fetchOnlineLyrics()
         }
     }

@@ -1,7 +1,32 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.devtools.ksp")
 }
+
+// Carga opcional de firma para release (nunca subir keystore.properties ni *.jks a Git)
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        FileInputStream(keystorePropsFile).use { load(it) }
+    }
+}
+val releaseStorePath: String? =
+    keystoreProps.getProperty("storeFile") ?: System.getenv("KODA_KEYSTORE_PATH")
+val releaseStorePassword: String? =
+    keystoreProps.getProperty("storePassword") ?: System.getenv("KODA_KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? =
+    keystoreProps.getProperty("keyAlias") ?: System.getenv("KODA_KEY_ALIAS")
+val releaseKeyPassword: String? =
+    keystoreProps.getProperty("keyPassword") ?: System.getenv("KODA_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    rootProject.file(releaseStorePath).exists()
 
 android {
     namespace = "com.musicplayer"
@@ -11,7 +36,7 @@ android {
         applicationId = "com.musicplayer"
         minSdk = 24  // Android 7.0 y superior
         targetSdk = 34
-        versionCode = 2
+        versionCode = 3
         versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -20,10 +45,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -98,6 +137,12 @@ dependencies {
 
     // DataStore (preferencias)
     implementation("androidx.datastore:datastore-preferences:1.0.0")
+
+    // Room DB (caché instantánea de biblioteca, playlists, historial y estadísticas)
+    val roomVersion = "2.6.1"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

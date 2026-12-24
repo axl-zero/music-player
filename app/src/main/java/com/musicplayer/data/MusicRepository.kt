@@ -21,7 +21,7 @@ class MusicRepository(private val context: Context) {
      * Escanea y obtiene todas las canciones del dispositivo
      * Usa MediaStore API para acceder a los archivos de audio
      */
-    suspend fun getAllSongs(): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun getAllSongs(minDurationMs: Long = 45_000L): List<Song> = withContext(Dispatchers.IO) {
         val songs = mutableListOf<Song>()
         
         // Definir las columnas que queremos obtener
@@ -35,8 +35,9 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM_ID
         )
         
-        // Filtro: solo archivos de audio (no notificaciones) Y duración mayor a 45 segs (para evitar audios de WhatsApp)
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 45000"
+        // Filtro configurable desde Ajustes (evita notas de voz cortas si > 0)
+        val safeMin = minDurationMs.coerceAtLeast(0L)
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= $safeMin"
         
         // Ordenar por título
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"

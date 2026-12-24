@@ -47,8 +47,7 @@ fun SongsListScreen(
         // Header con Buscador
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp
+            color = MaterialTheme.colorScheme.background
         ) {
             Column(
                 modifier = Modifier
@@ -71,7 +70,7 @@ fun SongsListScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${filteredSongs.size} canciones",
+                            text = if (filteredSongs.size == 1) "1 canción" else "${filteredSongs.size} canciones",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

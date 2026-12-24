@@ -3,6 +3,7 @@ package com.musicplayer.data
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import com.musicplayer.data.model.MusicFolder
 import com.musicplayer.data.model.Song
@@ -40,6 +41,14 @@ class MusicRepository(private val context: Context) {
         // Ordenar por título
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
         
+        // En Android < 10, MediaProvider intenta generar miniaturas en albumthumbs y lanza
+        // SecurityException sin WRITE_EXTERNAL_STORAGE. Consultamos solo rutas ya existentes.
+        val legacyAlbumArtMap = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            loadLegacyAlbumArtMap()
+        } else {
+            emptyMap()
+        }
+
         // Consultar MediaStore
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -73,11 +82,15 @@ class MusicRepository(private val context: Context) {
                     id
                 )
                 
-                // Construir URI de la portada del álbum
-                val albumArtUri = ContentUris.withAppendedId(
-                    Uri.parse("content://media/external/audio/albumart"),
-                    albumId
-                )
+                // Construir URI segura de la portada del álbum
+                val albumArtUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentUris.withAppendedId(
+                        Uri.parse("content://media/external/audio/albumart"),
+                        albumId
+                    )
+                } else {
+                    legacyAlbumArtMap[albumId]
+                }
                 
                 // Obtener la carpeta del archivo
                 val file = File(path)
@@ -101,6 +114,37 @@ class MusicRepository(private val context: Context) {
         }
         
         songs
+    }
+
+    @Suppress("DEPRECATION")
+    private fun loadLegacyAlbumArtMap(): Map<Long, Uri> {
+        val result = mutableMapOf<Long, Uri>()
+        val projection = arrayOf(
+            MediaStore.Audio.Albums._ID,
+            MediaStore.Audio.Albums.ALBUM_ART
+        )
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+                projection,
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Albums._ID)
+                val artCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Albums.ALBUM_ART)
+                while (cursor.moveToNext()) {
+                    val artPath = cursor.getString(artCol)
+                    if (!artPath.isNullOrBlank()) {
+                        val file = File(artPath)
+                        if (file.exists() && file.canRead()) {
+                            result[cursor.getLong(idCol)] = Uri.fromFile(file)
+                        }
+                    }
+                }
+            }
+        }
+        return result
     }
     
     /**

@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -314,30 +315,41 @@ fun KodaApp(
                             onClick = { showPlayerScreen = true }
                         )
                     }
+                    val navColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         NavigationBarItem(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
                             icon = { Icon(Icons.Default.MusicNote, "Canciones") },
-                            label = { Text("Canciones") }
+                            label = { Text("Canciones") },
+                            colors = navColors
                         )
                         NavigationBarItem(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
                             icon = { Icon(Icons.Default.Folder, "Carpetas") },
-                            label = { Text("Carpetas") }
+                            label = { Text("Carpetas") },
+                            colors = navColors
                         )
                         NavigationBarItem(
                             selected = selectedTab == 2,
                             onClick = { selectedTab = 2 },
                             icon = { Icon(Icons.Default.AutoAwesome, "Mixes") },
-                            label = { Text("Mixes") }
+                            label = { Text("Mixes") },
+                            colors = navColors
                         )
                         NavigationBarItem(
                             selected = selectedTab == 3,
                             onClick = { selectedTab = 3 },
                             icon = { Icon(Icons.Default.Settings, "Ajustes") },
-                            label = { Text("Ajustes") }
+                            label = { Text("Ajustes") },
+                            colors = navColors
                         )
                     }
                 }
@@ -376,8 +388,7 @@ fun KodaApp(
 
                     3 -> SettingsScreen(
                         isDarkTheme = isDarkTheme,
-                        onToggleTheme = { settingsRepository.toggleTheme() },
-                        onBack = { selectedTab = 0 }
+                        onToggleTheme = { settingsRepository.toggleTheme() }
                     )
                 }
             }

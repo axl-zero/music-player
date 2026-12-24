@@ -83,104 +83,106 @@ fun LyricsView(
             }
         }
 
-        if (isLoading) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("Buscando letras sincronizadas...", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            return@Column
-        }
-
-        if (lyrics.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                if (!isOnline) {
-                    Icon(
-                        imageVector = Icons.Default.CloudOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(44.dp)
-                    )
+        when {
+            isLoading -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.height(12.dp))
+                    Text("Buscando letras sincronizadas...", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(
-                    text = if (isOnline) {
-                        "No se encontraron letras para esta canción.\nPuedes cargar un archivo .lrc local."
-                    } else {
-                        "Sin conexión a Internet.\nConéctate a Wi-Fi/datos para buscar en LRCLIB o carga un .lrc local."
-                    },
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                if (isOnline) {
-                    FilledTonalButton(onClick = onRetryOnline) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Buscar en LRCLIB")
+            }
+
+            lyrics.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    if (!isOnline) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    Text(
+                        text = if (isOnline) {
+                            "No se encontraron letras para esta canción.\nPuedes cargar un archivo .lrc local."
+                        } else {
+                            "Sin conexión a Internet.\nConéctate a Wi-Fi/datos para buscar en LRCLIB o carga un .lrc local."
+                        },
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    if (isOnline) {
+                        FilledTonalButton(onClick = onRetryOnline) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buscar en LRCLIB")
+                        }
                     }
                 }
             }
-            return@Column
-        }
 
-        val listState = rememberLazyListState()
-        val currentIndex = remember(currentPosition, lyrics) {
-            val idx = lyrics.indexOfLast { it.timeMs <= currentPosition }
-            if (idx >= 0) idx else 0
-        }
+            else -> {
+                val listState = rememberLazyListState()
+                val currentIndex = remember(currentPosition, lyrics) {
+                    val idx = lyrics.indexOfLast { it.timeMs <= currentPosition }
+                    if (idx >= 0) idx else 0
+                }
 
-        LaunchedEffect(currentIndex) {
-            listState.animateScrollToItem(index = (currentIndex - 1).coerceAtLeast(0))
-        }
+                LaunchedEffect(currentIndex) {
+                    listState.animateScrollToItem(index = (currentIndex - 1).coerceAtLeast(0))
+                }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 100.dp, horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            itemsIndexed(lyrics, key = { index, line -> "${index}_${line.timeMs}" }) { index, line ->
-                val isActive = index == currentIndex
-                val targetAlpha by animateFloatAsState(
-                    targetValue = if (isActive) 1f else 0.45f,
-                    label = "lyric_alpha"
-                )
-                val targetScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.04f else 0.96f,
-                    label = "lyric_scale"
-                )
-
-                Text(
-                    text = line.text,
-                    style = if (isActive) {
-                        MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            lineHeight = 30.sp
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 100.dp, horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    itemsIndexed(lyrics, key = { index, line -> "${index}_${line.timeMs}" }) { index, line ->
+                        val isActive = index == currentIndex
+                        val targetAlpha by animateFloatAsState(
+                            targetValue = if (isActive) 1f else 0.45f,
+                            label = "lyric_alpha"
                         )
-                    } else {
-                        MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp)
-                    },
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp)
-                        .alpha(targetAlpha)
-                        .scale(targetScale)
-                )
+                        val targetScale by animateFloatAsState(
+                            targetValue = if (isActive) 1.04f else 0.96f,
+                            label = "lyric_scale"
+                        )
+
+                        Text(
+                            text = line.text,
+                            style = if (isActive) {
+                                MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 22.sp,
+                                    lineHeight = 30.sp
+                                )
+                            } else {
+                                MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp)
+                            },
+                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                                .alpha(targetAlpha)
+                                .scale(targetScale)
+                        )
+                    }
+                }
             }
         }
     }

@@ -19,11 +19,12 @@ import androidx.core.view.WindowCompat
 private val KodaDarkColorScheme = darkColorScheme(
     primary = KodaCyan,
     onPrimary = Color(0xFF04131A),
-    primaryContainer = KodaCyan.copy(alpha = 0.16f),
+    // Colores opacos pre-mezclados sobre obsidiana (evita bug de alpha en NavigationBar M3 1.1.x)
+    primaryContainer = Color(0xFF0E2C36),
     onPrimaryContainer = KodaTextLight,
     secondary = KodaEmerald,
     onSecondary = Color(0xFF041A0E),
-    secondaryContainer = KodaEmerald.copy(alpha = 0.18f),
+    secondaryContainer = Color(0xFF0E2D20),
     onSecondaryContainer = KodaTextLight,
     tertiary = KodaCoral,
     onTertiary = Color(0xFF22050B),
@@ -34,7 +35,7 @@ private val KodaDarkColorScheme = darkColorScheme(
     surfaceVariant = KodaSurfaceVarDark,
     onSurfaceVariant = KodaTextMutedDark,
     outline = KodaOutlineDark,
-    outlineVariant = KodaOutlineDark.copy(alpha = 0.6f),
+    outlineVariant = Color(0xFF1F2739),
     error = KodaCoral,
     onError = Color(0xFF22050B)
 )

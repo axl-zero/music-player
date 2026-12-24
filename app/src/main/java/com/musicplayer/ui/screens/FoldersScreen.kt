@@ -72,8 +72,7 @@ private fun FoldersList(
         // Header
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp
+            color = MaterialTheme.colorScheme.background
         ) {
             Row(
                 modifier = Modifier
@@ -95,7 +94,7 @@ private fun FoldersList(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${folders.size} carpetas",
+                        text = if (folders.size == 1) "1 carpeta" else "${folders.size} carpetas",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -164,7 +163,7 @@ private fun FolderItem(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${folder.songCount} canciones",
+                    text = if (folder.songCount == 1) "1 canción" else "${folder.songCount} canciones",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -212,7 +211,7 @@ private fun FolderSongsView(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${folder.songCount} canciones",
+                        text = if (folder.songCount == 1) "1 canción" else "${folder.songCount} canciones",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

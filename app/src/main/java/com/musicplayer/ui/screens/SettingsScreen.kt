@@ -17,8 +17,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SettingsScreen(
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit,
-    onBack: () -> Unit = {}
+    onToggleTheme: () -> Unit
 ) {
     Column(
         modifier = Modifier

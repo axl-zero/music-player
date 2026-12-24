@@ -121,7 +121,7 @@ fun EqualizerScreen(
                 }
             }
 
-            Divider(modifier = Modifier.padding(vertical = 16.dp))
+            Divider(modifier = Modifier.padding(vertical = 10.dp))
 
             Text(
                 text = "Bandas de frecuencia",
@@ -130,7 +130,7 @@ fun EqualizerScreen(
             )
 
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(equalizerManager.numberOfBands.toInt()) { index ->
@@ -141,7 +141,7 @@ fun EqualizerScreen(
                     val max = equalizerManager.bandLevelRange[1].toFloat()
 
                     if (max > min) {
-                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        Column(modifier = Modifier.padding(vertical = 2.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.musicplayer.MainActivity
+import com.musicplayer.widget.KodaWidgetProvider
 
 /**
  * Servicio Media3 (ExoPlayer) para reproducción gapless en segundo plano.
@@ -45,6 +46,19 @@ class MusicService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 AudioSessionHolder.update(audioSessionId)
             }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                val title = player.mediaMetadata.title?.toString()
+                val artist = player.mediaMetadata.artist?.toString()
+                if (!title.isNullOrBlank()) {
+                    KodaWidgetProvider.updateState(
+                        context = this@MusicService,
+                        title = title,
+                        artist = artist.orEmpty().ifBlank { "Koda" },
+                        isPlaying = isPlaying
+                    )
+                }
+            }
         })
     }
 
@@ -59,6 +73,23 @@ class MusicService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivityPendingIntent)
             .build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            KodaWidgetProvider.ACTION_PLAY_PAUSE -> {
+                if (::player.isInitialized) {
+                    if (player.isPlaying) player.pause() else player.play()
+                }
+            }
+            KodaWidgetProvider.ACTION_NEXT -> {
+                if (::player.isInitialized) player.seekToNext()
+            }
+            KodaWidgetProvider.ACTION_PREV -> {
+                if (::player.isInitialized) player.seekToPrevious()
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {

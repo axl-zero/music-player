@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -12,6 +13,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.musicplayer.data.model.Song
 import com.musicplayer.service.MusicService
+import com.musicplayer.widget.KodaWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,6 +113,7 @@ class MusicPlayerController(private val context: Context) {
         controller.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
+                syncWidgetState()
                 if (isPlaying) {
                     notifySongPlayedIfNeeded(_currentSong.value)
                 }
@@ -171,13 +174,11 @@ class MusicPlayerController(private val context: Context) {
     }
 
     private fun applyRestoredTrack(controller: MediaController, song: Song, positionMs: Long) {
-        val item = MediaItem.Builder()
-            .setUri(song.uri)
-            .setMediaId(song.id.toString())
-            .build()
+        val item = song.toMediaItem()
         controller.setMediaItems(listOf(item), 0, positionMs.coerceAtLeast(0L))
         controller.playWhenReady = false
         controller.prepare()
+        syncWidgetState()
     }
 
     /** M08: Inserta una canción para sonar justo después de la actual. */
@@ -225,15 +226,34 @@ class MusicPlayerController(private val context: Context) {
 
     private fun applyPlaylist(controller: MediaController, songs: List<Song>, startIndex: Int) {
         val mediaItems = songs.map { song ->
-            MediaItem.Builder()
-                .setUri(song.uri)
-                .setMediaId(song.id.toString())
-                .build()
+            song.toMediaItem()
         }
         controller.setMediaItems(mediaItems, startIndex, 0L)
         controller.prepare()
         controller.play()
         updateCurrentSong()
+    }
+
+    private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+        .setUri(uri)
+        .setMediaId(id.toString())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .build()
+        )
+        .build()
+
+    private fun syncWidgetState() {
+        val song = _currentSong.value ?: return
+        KodaWidgetProvider.updateState(
+            context = context,
+            title = song.title,
+            artist = song.artist,
+            isPlaying = _isPlaying.value
+        )
     }
 
     fun playPause() {
@@ -301,6 +321,7 @@ class MusicPlayerController(private val context: Context) {
         if (index in _playlist.value.indices) {
             _currentIndex.value = index
             _currentSong.value = _playlist.value[index]
+            syncWidgetState()
         }
     }
 

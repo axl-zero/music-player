@@ -1,0 +1,20 @@
+[package]
+name = "koda-audio-core"
+version = "0.1.0"
+edition = "2021"
+description = "Módulo nativo opcional de Koda para análisis acústico (waveform FFT y huella Chromaprint/AcoustID)."
+
+[lib]
+name = "koda_audio_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Cuando se instale Android NDK + rustup, activar:
+# jni = "0.21"
+# rusty-chromaprint = "0.2"  # o bindings a libchromaprint (fpcalc)
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

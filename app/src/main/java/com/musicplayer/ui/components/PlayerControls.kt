@@ -3,7 +3,10 @@ package com.musicplayer.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,18 +34,14 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,14 +56,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.musicplayer.data.model.Song
+import com.musicplayer.ui.theme.KodaCyan
+import com.musicplayer.ui.theme.KodaEmerald
+import kotlin.math.abs
+import kotlin.math.sin
 
+/**
+ * Controles del reproductor inspirados en los diseños de referencia:
+ * - Aura ambiental detrás de la portada
+ * - Barra de progreso en forma de onda (waveform) interactiva en Canvas
+ * - Tiempo transcurrido y restante tabular
+ * - Botón hero Play/Pause con Shuffle/Repeat reales
+ * - Tira inferior limpia: Letras · Cola · Timer
+ */
 @Composable
 fun PlayerControls(
     currentSong: Song?,
@@ -81,6 +100,7 @@ fun PlayerControls(
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenLyrics: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -89,14 +109,13 @@ fun PlayerControls(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         if (currentSong != null) {
-            Spacer(modifier = Modifier.weight(0.08f))
+            Spacer(modifier = Modifier.weight(0.06f))
 
-            // Portada con elevación suave y escala física sutil al reproducir
             val artScale by animateFloatAsState(
                 targetValue = if (isPlaying) 1f else 0.92f,
                 animationSpec = spring(
@@ -106,33 +125,66 @@ fun PlayerControls(
                 label = "artwork_scale"
             )
 
+            // Aura ambiental + portada redondeada 28dp (refs 170755 / 170809)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .aspectRatio(1f)
-                    .scale(artScale)
-                    .shadow(elevation = if (isPlaying) 24.dp else 8.dp, shape = RoundedCornerShape(24.dp))
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                    modifier = Modifier.size(72.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .aspectRatio(1f)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    KodaCyan.copy(alpha = if (isPlaying) 0.22f else 0.10f),
+                                    KodaEmerald.copy(alpha = if (isPlaying) 0.10f else 0.04f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
                 )
-                AsyncImage(
-                    model = currentSong.albumArtUri,
-                    contentDescription = "Portada de ${currentSong.title}",
-                    modifier = Modifier.matchParentSize(),
-                    contentScale = ContentScale.Crop
-                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.80f)
+                        .aspectRatio(1f)
+                        .scale(artScale)
+                        .shadow(
+                            elevation = if (isPlaying) 28.dp else 10.dp,
+                            shape = RoundedCornerShape(28.dp),
+                            ambientColor = KodaCyan,
+                            spotColor = KodaEmerald
+                        )
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surface
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        modifier = Modifier.size(76.dp)
+                    )
+                    AsyncImage(
+                        model = currentSong.albumArtUri,
+                        contentDescription = "Portada de ${currentSong.title}",
+                        modifier = Modifier.matchParentSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.weight(0.1f))
+            Spacer(modifier = Modifier.weight(0.08f))
 
-            // Título, artista y favorito
+            // Título, artista/álbum y corazón favorito
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -140,15 +192,15 @@ fun PlayerControls(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = currentSong.title,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = currentSong.artist,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "${currentSong.artist} · ${currentSong.album}",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -170,25 +222,23 @@ fun PlayerControls(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Barra de progreso aislada
-            ProgressBar(
+            // Waveform seekbar interactivo en Canvas (refs 170755 / 170809 / 170853)
+            WaveformSeekBar(
+                songId = currentSong.id,
                 currentPosition = currentPosition,
                 duration = duration,
                 onSeek = onSeek
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Controles principales + Shuffle y Repeat reales
+            // Controles principales
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onToggleShuffle,
-                    modifier = Modifier.size(48.dp)
-                ) {
+                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Modo aleatorio",
@@ -196,10 +246,7 @@ fun PlayerControls(
                     )
                 }
 
-                IconButton(
-                    onClick = onPrevious,
-                    modifier = Modifier.size(56.dp)
-                ) {
+                IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = "Anterior",
@@ -221,7 +268,8 @@ fun PlayerControls(
                     onClick = onPlayPause,
                     modifier = Modifier
                         .size(72.dp)
-                        .scale(playScale),
+                        .scale(playScale)
+                        .shadow(14.dp, shape = RoundedCornerShape(50), ambientColor = KodaCyan, spotColor = KodaCyan),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -234,10 +282,7 @@ fun PlayerControls(
                     )
                 }
 
-                IconButton(
-                    onClick = onNext,
-                    modifier = Modifier.size(56.dp)
-                ) {
+                IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Siguiente",
@@ -246,10 +291,7 @@ fun PlayerControls(
                     )
                 }
 
-                IconButton(
-                    onClick = onCycleRepeat,
-                    modifier = Modifier.size(48.dp)
-                ) {
+                IconButton(onClick = onCycleRepeat, modifier = Modifier.size(48.dp)) {
                     val repeatIcon = if (repeatMode == Player.REPEAT_MODE_ONE) {
                         Icons.Default.RepeatOne
                     } else {
@@ -266,52 +308,32 @@ fun PlayerControls(
 
             Spacer(modifier = Modifier.weight(0.08f))
 
-            // Fila inferior: Cola y Temporizador
+            // Tira inferior limpia: Letras · Cola · Timer (refs 170741 / 170803 / 170816)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        text = currentSong.album,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .width(120.dp)
-                    )
-                }
-
-                FilledTonalButton(
+                PlayerActionPill(
+                    icon = Icons.Default.Lyrics,
+                    label = "Letras",
+                    onClick = onOpenLyrics,
+                    modifier = Modifier.weight(1f)
+                )
+                PlayerActionPill(
+                    icon = Icons.Default.QueueMusic,
+                    label = "Cola",
+                    highlighted = true,
                     onClick = onOpenQueue,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                ) {
-                    Icon(Icons.Default.QueueMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cola")
-                }
-
-                Box {
-                    IconButton(
+                    modifier = Modifier.weight(1f)
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    PlayerActionPill(
+                        icon = Icons.Default.Timer,
+                        label = "Timer",
                         onClick = { showTimerMenu = true },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Timer,
-                            contentDescription = "Temporizador de apagado",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     DropdownMenu(
                         expanded = showTimerMenu,
                         onDismissRequest = { showTimerMenu = false }
@@ -348,51 +370,164 @@ fun PlayerControls(
 }
 
 @Composable
-private fun ProgressBar(
+private fun PlayerActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun WaveformSeekBar(
+    songId: Long,
     currentPosition: Long,
     duration: Long,
     onSeek: (Long) -> Unit
 ) {
     val safeDuration = duration.coerceAtLeast(1L)
-    var sliderPosition by remember { mutableFloatStateOf(currentPosition.coerceIn(0L, safeDuration).toFloat()) }
-    var isUserSeeking by remember { mutableStateOf(false) }
-
-    LaunchedEffect(currentPosition, safeDuration) {
-        if (!isUserSeeking) {
-            sliderPosition = currentPosition.coerceIn(0L, safeDuration).toFloat()
+    val bars = remember(songId) {
+        val seed = (songId * 37L + 17L).toDouble()
+        List(44) { idx ->
+            val t = idx / 43.0
+            val waveA = abs(sin(t * 11.0 + seed * 0.13))
+            val waveB = abs(sin(t * 23.0 + seed * 0.37))
+            val envelope = 0.45 + 0.55 * sin(t * Math.PI)
+            ((0.20 + (waveA * 0.50 + waveB * 0.30) * envelope).toFloat()).coerceIn(0.18f, 1f)
         }
     }
 
-    Column {
-        Slider(
-            value = sliderPosition.coerceIn(0f, safeDuration.toFloat()),
-            onValueChange = {
-                isUserSeeking = true
-                sliderPosition = it
-            },
-            onValueChangeFinished = {
-                isUserSeeking = false
-                onSeek(sliderPosition.toLong())
-            },
-            valueRange = 0f..safeDuration.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        )
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var canvasWidthPx by remember { mutableFloatStateOf(1f) }
 
+    val progress = if (isDragging) {
+        dragFraction
+    } else {
+        (currentPosition.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    }
+
+    LaunchedEffect(currentPosition, safeDuration) {
+        if (!isDragging) {
+            dragFraction = (currentPosition.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+
+    val activeBrush = Brush.horizontalGradient(colors = listOf(KodaEmerald, KodaCyan))
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+    val cursorColor = MaterialTheme.colorScheme.primary
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .onSizeChanged { canvasWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(safeDuration) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / canvasWidthPx).coerceIn(0f, 1f)
+                        dragFraction = frac
+                        onSeek((frac * safeDuration).toLong())
+                    }
+                }
+                .pointerInput(safeDuration) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            dragFraction = (offset.x / canvasWidthPx).coerceIn(0f, 1f)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            dragFraction = (change.position.x / canvasWidthPx).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            onSeek((dragFraction * safeDuration).toLong())
+                        },
+                        onDragCancel = { isDragging = false }
+                    )
+                }
+        ) {
+            val count = bars.size
+            val slot = size.width / count
+            val barWidth = (slot * 0.56f).coerceAtLeast(3f)
+            val maxBarHeight = size.height * 0.86f
+            val centerY = size.height / 2f
+            val progressX = size.width * progress
+
+            bars.forEachIndexed { i, amp ->
+                val x = i * slot + (slot - barWidth) / 2f
+                val h = (maxBarHeight * amp).coerceAtLeast(6f)
+                val top = centerY - h / 2f
+                val isPlayed = (x + barWidth / 2f) <= progressX
+                if (isPlayed) {
+                    drawRoundRect(
+                        brush = activeBrush,
+                        topLeft = Offset(x, top),
+                        size = Size(barWidth, h),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                } else {
+                    drawRoundRect(
+                        color = inactiveColor,
+                        topLeft = Offset(x, top),
+                        size = Size(barWidth, h),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                }
+            }
+
+            // Cursor vertical nítido (ref 170853)
+            drawRoundRect(
+                color = cursorColor,
+                topLeft = Offset((progressX - 2f).coerceIn(0f, size.width - 4f), 2f),
+                size = Size(4f, size.height - 4f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        val displayPos = if (isDragging) (dragFraction * safeDuration).toLong() else currentPosition
+        val remaining = (duration - displayPos).coerceAtLeast(0L)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = formatTime(if (isUserSeeking) sliderPosition.toLong() else currentPosition),
+                text = formatTime(displayPos),
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = if (duration > 0L) formatTime(duration) else "--:--",
+                text = if (duration > 0L) "-${formatTime(remaining)}" else "--:--",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

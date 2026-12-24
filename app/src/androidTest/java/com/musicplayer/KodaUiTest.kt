@@ -53,7 +53,7 @@ class KodaUiTest {
 
         composeRule.onNodeWithText("Biblioteca").assertIsDisplayed()
         composeRule.onNodeWithText("Playlists").performScrollTo().performClick()
-        composeRule.onNodeWithText("Crea tu primera playlist").assertIsDisplayed()
+        composeRule.onNodeWithText("Nueva playlist").assertIsDisplayed()
         composeRule.onNodeWithText("Historial").performScrollTo().performClick()
         composeRule.onNodeWithText("Estadísticas locales").assertIsDisplayed()
     }

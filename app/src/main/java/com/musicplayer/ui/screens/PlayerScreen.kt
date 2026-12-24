@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -20,19 +23,30 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.media3.common.Player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,7 +101,7 @@ fun PlayerScreen(
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var showQueue by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lyricsParser = remember { LyricsParser() }
@@ -238,6 +252,7 @@ fun PlayerScreen(
                             currentPosition = target
                         },
                         onOpenQueue = { showQueue = true },
+                        onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(1) } },
                         onSetSleepTimer = onSetSleepTimer,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -257,6 +272,7 @@ fun PlayerScreen(
         }
 
         if (showQueue) {
+            var showQueueTimerMenu by remember { mutableStateOf(false) }
             ModalBottomSheet(
                 onDismissRequest = { showQueue = false },
                 sheetState = sheetState,
@@ -266,15 +282,24 @@ fun PlayerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight(0.62f)
+                        .navigationBarsPadding()
                 ) {
-                    Text(
-                        text = "Cola de reproducción (${playlist.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        Text(
+                            text = "Cola",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (playlist.size == 1) "Reproduciendo 1 pista" else "Reproduciendo ${playlist.size} pistas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
-                    LazyColumn {
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    LazyColumn(modifier = Modifier.weight(1f)) {
                         itemsIndexed(
                             items = playlist,
                             key = { idx, song -> "${idx}_${song.id}" }
@@ -287,8 +312,100 @@ fun PlayerScreen(
                             )
                         }
                     }
+
+                    // 3 botones grandes inferiores estilo ref 170803: Shuffle · Repeat · Timer
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 52.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QueueActionTile(
+                            icon = Icons.Default.Shuffle,
+                            label = "Aleatorio",
+                            active = shuffleEnabled,
+                            onClick = onToggleShuffle,
+                            modifier = Modifier.weight(1f)
+                        )
+                        QueueActionTile(
+                            icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                            label = when (repeatMode) {
+                                Player.REPEAT_MODE_ONE -> "Repetir 1"
+                                Player.REPEAT_MODE_ALL -> "Repetir"
+                                else -> "Repetir"
+                            },
+                            active = repeatMode != Player.REPEAT_MODE_OFF,
+                            onClick = onCycleRepeat,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            QueueActionTile(
+                                icon = Icons.Default.Timer,
+                                label = "Timer",
+                                active = false,
+                                onClick = { showQueueTimerMenu = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            DropdownMenu(
+                                expanded = showQueueTimerMenu,
+                                onDismissRequest = { showQueueTimerMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Desactivar") },
+                                    onClick = {
+                                        onSetSleepTimer(0)
+                                        showQueueTimerMenu = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Default.Close, null) }
+                                )
+                                Divider()
+                                listOf(10, 15, 30, 45, 60).forEach { mins ->
+                                    DropdownMenuItem(
+                                        text = { Text("$mins min") },
+                                        onClick = {
+                                            onSetSleepTimer(mins)
+                                            showQueueTimerMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QueueActionTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(64.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

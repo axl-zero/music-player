@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,15 +72,17 @@ import com.musicplayer.data.FavoritesRepository
 import com.musicplayer.data.LyricsNetworkPolicy
 import com.musicplayer.data.MusicRepository
 import com.musicplayer.data.SettingsRepository
+import com.musicplayer.data.db.LibraryDatabaseRepository
+import com.musicplayer.data.db.ListeningStats
 import com.musicplayer.data.model.MusicFolder
 import com.musicplayer.data.model.Song
 import com.musicplayer.service.AudioSessionHolder
 import com.musicplayer.ui.screens.EqualizerScreen
 import com.musicplayer.ui.screens.FoldersScreen
+import com.musicplayer.ui.screens.LibraryScreen
 import com.musicplayer.ui.screens.PlayerScreen
 import com.musicplayer.ui.screens.SettingsScreen
 import com.musicplayer.ui.screens.SmartFeaturesScreen
-import com.musicplayer.ui.screens.SongsListScreen
 import com.musicplayer.ui.theme.MusicPlayerTheme
 import com.musicplayer.utils.EqualizerManager
 import com.musicplayer.utils.MusicPlayerController
@@ -89,6 +92,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private lateinit var musicRepository: MusicRepository
+    private lateinit var libraryDbRepository: LibraryDatabaseRepository
     private lateinit var playerController: MusicPlayerController
     private lateinit var equalizerManager: EqualizerManager
     private lateinit var favoritesRepository: FavoritesRepository
@@ -102,12 +106,17 @@ class MainActivity : ComponentActivity() {
 
         // Inicialización mínima en frío (funciones pesadas permanecen lazy)
         musicRepository = MusicRepository(this)
+        libraryDbRepository = LibraryDatabaseRepository(this)
         favoritesRepository = FavoritesRepository(this)
         settingsRepository = SettingsRepository(this)
         networkMonitor = NetworkMonitor(this)
         equalizerManager = EqualizerManager() // Lazy: no toca audioSession global 0
 
-        playerController = MusicPlayerController(this)
+        playerController = MusicPlayerController(this).also { controller ->
+            controller.onSongPlayed = { song ->
+                lifecycleScope.launch { libraryDbRepository.recordPlay(song) }
+            }
+        }
 
         setContent {
             val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
@@ -115,6 +124,7 @@ class MainActivity : ComponentActivity() {
             MusicPlayerTheme(darkTheme = isDarkTheme, dynamicColor = dynamicColor) {
                 KodaApp(
                     musicRepository = musicRepository,
+                    libraryDbRepository = libraryDbRepository,
                     favoritesRepository = favoritesRepository,
                     settingsRepository = settingsRepository,
                     playerController = playerController,
@@ -134,6 +144,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Persistir última canción y posición (O07)
+        playerController.currentSong.value?.let { song ->
+            settingsRepository.saveLastPlayback(song.id, playerController.getCurrentPosition())
+        }
         networkMonitor.stop()
         super.onStop()
     }
@@ -149,6 +163,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun KodaApp(
     musicRepository: MusicRepository,
+    libraryDbRepository: LibraryDatabaseRepository,
     favoritesRepository: FavoritesRepository,
     settingsRepository: SettingsRepository,
     playerController: MusicPlayerController,
@@ -174,9 +189,13 @@ fun KodaApp(
     val isPlaying by playerController.isPlaying.collectAsState()
     val shuffleEnabled by playerController.shuffleEnabled.collectAsState()
     val repeatMode by playerController.repeatMode.collectAsState()
+    val controllerPlaylist by playerController.playlist.collectAsState()
     val audioSessionId by AudioSessionHolder.sessionId.collectAsState()
     val networkStatus by networkMonitor.status.collectAsState()
     val favoriteIds by favoritesRepository.favoriteIds.collectAsState()
+    val playlists by libraryDbRepository.playlistSummaries.collectAsState(initial = emptyList())
+    val recentHistory by libraryDbRepository.recentHistory.collectAsState(initial = emptyList())
+    val listeningStats by libraryDbRepository.listeningStats.collectAsState(initial = ListeningStats())
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -200,9 +219,33 @@ fun KodaApp(
 
     val reloadLibrary: (Int, Boolean) -> Unit = { minSec, showToast ->
         scope.launch {
+            // Carga instantánea desde caché Room si aún está vacía la lista en memoria
+            if (songs.isEmpty() && !showToast) {
+                val cached = libraryDbRepository.getCachedSongs()
+                if (cached.isNotEmpty()) {
+                    songs = cached
+                    folders = musicRepository.getMusicFolders(cached)
+                    val lastId = settingsRepository.getLastSongId()
+                    val lastSong = cached.firstOrNull { it.id == lastId }
+                    if (lastSong != null) {
+                        playerController.restoreLastTrack(lastSong, settingsRepository.getLastPositionMs())
+                    }
+                }
+            }
+
+            // Sincronización real desde MediaStore -> Room DB
             val loadedSongs = musicRepository.getAllSongs(minDurationMs = minSec * 1000L)
             songs = loadedSongs
             folders = musicRepository.getMusicFolders(loadedSongs)
+            libraryDbRepository.syncSongs(loadedSongs)
+
+            val lastId = settingsRepository.getLastSongId()
+            if (playerController.currentSong.value == null && lastId > 0L) {
+                loadedSongs.firstOrNull { it.id == lastId }?.let { lastSong ->
+                    playerController.restoreLastTrack(lastSong, settingsRepository.getLastPositionMs())
+                }
+            }
+
             if (showToast) {
                 val msg = if (loadedSongs.size == 1) "Biblioteca actualizada: 1 canción" else "Biblioteca actualizada: ${loadedSongs.size} canciones"
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -275,7 +318,7 @@ fun KodaApp(
 
         showPlayerScreen -> PlayerScreen(
             currentSong = currentSong,
-            playlist = currentPlaylist,
+            playlist = if (controllerPlaylist.isNotEmpty()) controllerPlaylist else currentPlaylist,
             isPlaying = isPlaying,
             isFavorite = currentSong?.let { favoriteIds.contains(it.id.toString()) } == true,
             shuffleEnabled = shuffleEnabled,
@@ -400,12 +443,63 @@ fun KodaApp(
         ) { paddingValues ->
             Box(modifier = Modifier.padding(paddingValues)) {
                 when (selectedTab) {
-                    0 -> SongsListScreen(
+                    0 -> LibraryScreen(
                         songs = songs,
                         currentSong = currentSong,
+                        favoriteIds = favoriteIds,
+                        playlists = playlists,
+                        recentHistory = recentHistory,
+                        listeningStats = listeningStats,
+                        observePlaylistSongIds = { id -> libraryDbRepository.observePlaylistSongIds(id) },
                         onSongClick = { playlist, index ->
                             currentPlaylist = playlist
                             playerController.setPlaylist(playlist, index)
+                        },
+                        onPlayNext = { song ->
+                            playerController.playNext(song)
+                            Toast.makeText(context, "A continuación: ${song.title}", Toast.LENGTH_SHORT).show()
+                        },
+                        onAddToQueue = { song ->
+                            playerController.addToQueue(song)
+                            Toast.makeText(context, "Añadida a la cola: ${song.title}", Toast.LENGTH_SHORT).show()
+                        },
+                        onToggleFavorite = { song -> favoritesRepository.toggleFavorite(song.id) },
+                        onCreatePlaylist = { name, desc ->
+                            scope.launch {
+                                libraryDbRepository.createPlaylist(name, desc)
+                                Toast.makeText(context, "Playlist \"$name\" creada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onUpdatePlaylist = { id, name, desc ->
+                            scope.launch {
+                                libraryDbRepository.updatePlaylist(id, name, desc)
+                                Toast.makeText(context, "Playlist actualizada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDeletePlaylist = { id ->
+                            scope.launch {
+                                libraryDbRepository.deletePlaylist(id)
+                                Toast.makeText(context, "Playlist eliminada", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onAddSongToPlaylist = { playlistId, song ->
+                            scope.launch {
+                                val added = libraryDbRepository.addSongToPlaylist(playlistId, song.id)
+                                val msg = if (added) "Añadida a la playlist" else "Ya estaba en la playlist"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onRemoveSongFromPlaylist = { playlistId, songId ->
+                            scope.launch { libraryDbRepository.removeSongFromPlaylist(playlistId, songId) }
+                        },
+                        onMoveSongInPlaylist = { playlistId, fromIdx, toIdx ->
+                            scope.launch { libraryDbRepository.moveSongInPlaylist(playlistId, fromIdx, toIdx) }
+                        },
+                        onClearHistory = {
+                            scope.launch {
+                                libraryDbRepository.clearHistory()
+                                Toast.makeText(context, "Historial limpiado", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
 

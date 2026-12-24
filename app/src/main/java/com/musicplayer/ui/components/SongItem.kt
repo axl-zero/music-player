@@ -29,7 +29,8 @@ fun SongItem(
     song: Song,
     onClick: () -> Unit,
     isPlaying: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     Surface(
@@ -108,6 +109,10 @@ fun SongItem(
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (trailingContent != null) {
+                trailingContent()
+            }
         }
     }
 }

@@ -62,10 +62,23 @@ class SettingsRepository(context: Context) {
         prefs.edit().putString(KEY_LYRICS_POLICY, policy.name).apply()
     }
 
+    fun getLastSongId(): Long = prefs.getLong(KEY_LAST_SONG_ID, -1L)
+
+    fun getLastPositionMs(): Long = prefs.getLong(KEY_LAST_POSITION_MS, 0L)
+
+    fun saveLastPlayback(songId: Long, positionMs: Long) {
+        prefs.edit()
+            .putLong(KEY_LAST_SONG_ID, songId)
+            .putLong(KEY_LAST_POSITION_MS, positionMs.coerceAtLeast(0L))
+            .apply()
+    }
+
     private companion object {
         const val KEY_DARK_THEME = "is_dark_theme"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_MIN_DURATION_SEC = "min_duration_seconds"
         const val KEY_LYRICS_POLICY = "lyrics_network_policy"
+        const val KEY_LAST_SONG_ID = "last_song_id"
+        const val KEY_LAST_POSITION_MS = "last_position_ms"
     }
 }

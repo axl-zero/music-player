@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -98,6 +99,12 @@ dependencies {
 
     // DataStore (preferencias)
     implementation("androidx.datastore:datastore-preferences:1.0.0")
+
+    // Room DB (caché instantánea de biblioteca, playlists, historial y estadísticas)
+    val roomVersion = "2.6.1"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

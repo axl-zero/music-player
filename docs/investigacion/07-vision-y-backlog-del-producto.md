@@ -43,7 +43,7 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | `M05` | Reproducción aleatoria (Shuffle) | ✅ | Real en Media3 |
 | `M06` | Repetición (Off / All / One) | ✅ | Real en Media3 |
 | `M07` | Cola musical | ✅ | Bottom sheet interactivo |
-| `M08` | Agregar a la cola / Reproducir a continuación | ⬜ | Fase 3 |
+| `M08` | Agregar a la cola / Reproducir a continuación | ✅ | Menú `⋮` + Media3 sincronizado con `Cola` |
 | `M09` | Reproducción continua (similares) | ⬜ | Etapa 2 |
 | `M10` | Crossfade y fundido de audio | ⬜ | Fase 3 |
 | `M11` | Ecualizador | ✅ | Real por `audioSessionId` (lazy) |
@@ -58,14 +58,14 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | ID | Funcionalidad | Estado | Notas |
 | --- | --- | --- | --- |
 | `B01` | Me gusta (Favoritos) | ✅ | `FavoritesRepository` persistente |
-| `B02` | Mis álbumes | ⬜ | Fase 3 (Room / agrupación `MediaStore`) |
-| `B03` | Mis artistas | ⬜ | Fase 3 |
-| `B04` | Mis playlists | ⬜ | Fase 3 (Room DB) |
-| `B05` | Crear playlists | ⬜ | Fase 3 |
-| `B06` | Editar playlists (nombre/descripción) | ⬜ | Fase 3 |
-| `B07` | Eliminar canciones de playlists | ⬜ | Fase 3 |
-| `B08` | Organizar / reordenar canciones | ⬜ | Fase 3 |
-| `B09` | Historial de reproducción | ⬜ | Fase 3 (Room DB) |
+| `B02` | Mis álbumes | ✅ | Agrupado en `Biblioteca → Álbumes` |
+| `B03` | Mis artistas | ✅ | Agrupado en `Biblioteca → Artistas` |
+| `B04` | Mis playlists | ✅ | Room DB (`koda.db`) |
+| `B05` | Crear playlists | ✅ | Diálogo nombre + descripción |
+| `B06` | Editar playlists (nombre/descripción) | ✅ | Persistente en Room DB |
+| `B07` | Eliminar canciones de playlists | ✅ | Desde vista detalle de playlist |
+| `B08` | Organizar / reordenar canciones | ✅ | Controles `↑` / `↓` persistentes |
+| `B09` | Historial de reproducción | ✅ | Room DB (`play_history`) |
 | `B10` | Biblioteca privada | 🟡 | Local-only por defecto en v2.0 |
 | `B11` | Biblioteca sincronizada | ⬜ | Etapa 4 (requiere cuenta/nube) |
 | `B12` | Importar playlists de otras plataformas | ⬜ | Etapa 2 |
@@ -134,12 +134,12 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | `P02` | Colores dinámicos (Material You / portada) | 🟡 | Interruptor real para Android 12+ en `Ajustes` |
 | `P03` | Portadas personalizadas para playlists | ⬜ | Fase 3+ |
 | `P04` | Widgets en pantalla de inicio | ⬜ | Etapa 2 |
-| `P05` | Estadísticas personales | ⬜ | Fase 3 (Room DB local) |
+| `P05` | Estadísticas personales | ✅ | Tarjeta `Estadísticas locales` en `Historial` |
 | `P06` | Resumen anual (tipo Wrapped) | ⬜ | Etapa 2 |
-| `P07` | Estadísticas mensuales | ⬜ | Fase 3 / Etapa 2 |
-| `P08` | Tiempo de escucha | ⬜ | Fase 3 |
-| `P09` | Géneros dominantes | ⬜ | Fase 3 |
-| `P10` | Artistas más escuchados | ⬜ | Fase 3 |
+| `P07` | Estadísticas mensuales | ✅ | Reproducciones de últimos 30 días |
+| `P08` | Tiempo de escucha | ✅ | Suma real de duración reproducida |
+| `P09` | Géneros dominantes | ⬜ | Etapa 2 (metadata de género) |
+| `P10` | Artistas más escuchados | ✅ | Top 3 en `Estadísticas locales` |
 | `P11` | Privacidad musical | ⬜ | Etapa 2–4 |
 | `P12` | Perfiles múltiples | ⬜ | Etapa 4 |
 
@@ -152,8 +152,8 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | `O03` | Modo sin conexión | 🟡 | Reproducción local 100% offline hoy |
 | `O04` | Modo ahorro de datos | ✅ | Política de red **LRCLIB** (`Solo Wi-Fi` / `Wi-Fi y datos` / `Desactivado`) |
 | `O05` | Calidad automática según conexión | ⬜ | Junto a streaming |
-| `O06` | Caché inteligente y gestión | 🟡 | Limpieza de caché de portadas en `Ajustes` + Room cache en Fase 3 |
-| `O07` | Recuperar reproducción (continuar donde quedó) | ⬜ | Fase 3 (`SavedState` + DataStore/Room) |
+| `O06` | Caché inteligente y gestión | ✅ | Caché instantánea Room DB + limpieza de portadas en `Ajustes` |
+| `O07` | Recuperar reproducción (continuar donde quedó) | ✅ | Guarda última pista y posición en `onStop()` |
 | `O08` | Sincronización automática al volver Internet | ⬜ | Etapa 2–4 |
 
 ---

@@ -2,4 +2,6 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="koda_bg_dark">#FF0B0D14</color>
+    <color name="koda_surface_dark">#FF141824</color>
 </resources>

@@ -9,3 +9,4 @@ Esta carpeta documenta toda la investigación técnica, de diseño, rendimiento,
 4. [04 — Investigación Shazam de código abierto en GitHub](04-investigacion-shazam-codigo-abierto.md)
 5. [05 — Identidad: 5 nombres originales y 5 conceptos de logo](05-identidad-nombres-y-logos.md)
 6. [06 — Plan maestro de refactorización (Fases 0–5)](06-plan-maestro-refactorizacion.md)
+7. [07 — Visión completa y backlog del producto (`guia.md` organizada)](07-vision-y-backlog-del-producto.md)

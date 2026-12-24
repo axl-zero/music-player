@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tema base de la aplicación -->
-    <style name="Theme.MusicPlayer" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Tema de arranque OLED instantáneo (elimina la pantalla blanca de inicio) -->
+    <style name="Theme.MusicPlayer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_koda</item>
+        <item name="android:statusBarColor">@color/koda_bg_dark</item>
+        <item name="android:navigationBarColor">@color/koda_surface_dark</item>
+    </style>
+
+    <!-- Tema principal una vez montado Compose -->
+    <style name="Theme.Koda.Main" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/koda_bg_dark</item>
+        <item name="android:statusBarColor">@color/koda_bg_dark</item>
+        <item name="android:navigationBarColor">@color/koda_surface_dark</item>
+    </style>
 </resources>

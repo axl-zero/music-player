@@ -61,10 +61,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.annotation.ExperimentalCoilApi
 import coil.compose.AsyncImage
+import coil.imageLoader
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.musicplayer.data.FavoritesRepository
+import com.musicplayer.data.LyricsNetworkPolicy
 import com.musicplayer.data.MusicRepository
 import com.musicplayer.data.SettingsRepository
 import com.musicplayer.data.model.MusicFolder
@@ -92,9 +96,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var networkMonitor: NetworkMonitor
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Cambia al tema sólido OLED tras mostrar el splash instantáneo
+        setTheme(R.style.Theme_Koda_Main)
         super.onCreate(savedInstanceState)
 
-        // Inicialización mínima en frío (las funciones pesadas permanecen lazy)
+        // Inicialización mínima en frío (funciones pesadas permanecen lazy)
         musicRepository = MusicRepository(this)
         favoritesRepository = FavoritesRepository(this)
         settingsRepository = SettingsRepository(this)
@@ -102,11 +108,11 @@ class MainActivity : ComponentActivity() {
         equalizerManager = EqualizerManager() // Lazy: no toca audioSession global 0
 
         playerController = MusicPlayerController(this)
-        playerController.initialize()
 
         setContent {
             val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
-            MusicPlayerTheme(darkTheme = isDarkTheme) {
+            val dynamicColor by settingsRepository.dynamicColor.collectAsState()
+            MusicPlayerTheme(darkTheme = isDarkTheme, dynamicColor = dynamicColor) {
                 KodaApp(
                     musicRepository = musicRepository,
                     favoritesRepository = favoritesRepository,
@@ -117,6 +123,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+
+        // Aplazar enlace con MusicService para no retrasar el primer fotograma
+        window.decorView.post { playerController.initialize() }
     }
 
     override fun onStart() {
@@ -136,7 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class, ExperimentalCoilApi::class)
 @Composable
 fun KodaApp(
     musicRepository: MusicRepository,
@@ -155,7 +164,11 @@ fun KodaApp(
     var showEqualizerScreen by rememberSaveable { mutableStateOf(false) }
 
     val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
+    val dynamicColor by settingsRepository.dynamicColor.collectAsState()
+    val minDurationSeconds by settingsRepository.minDurationSeconds.collectAsState()
+    val lyricsNetworkPolicy by settingsRepository.lyricsNetworkPolicy.collectAsState()
     var hasPermission by remember { mutableStateOf(false) }
+    var cacheSizeLabel by remember { mutableStateOf("0 KB") }
 
     val currentSong by playerController.currentSong.collectAsState()
     val isPlaying by playerController.isPlaying.collectAsState()
@@ -167,6 +180,41 @@ fun KodaApp(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val allowAutoLyricsFetch = when (lyricsNetworkPolicy) {
+        LyricsNetworkPolicy.WIFI_ONLY -> networkStatus.isConnected && networkStatus.isWifi
+        LyricsNetworkPolicy.WIFI_AND_MOBILE -> networkStatus.isConnected
+        LyricsNetworkPolicy.OFFLINE_ONLY -> false
+    }
+
+    val refreshCacheLabel: () -> Unit = {
+        val loader: ImageLoader = context.imageLoader
+        val bytes = (loader.memoryCache?.size?.toLong() ?: 0L) +
+            (loader.diskCache?.size ?: 0L)
+        cacheSizeLabel = when {
+            bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024f * 1024f))
+            bytes >= 1024L -> "${bytes / 1024L} KB"
+            else -> "0 KB"
+        }
+    }
+
+    val reloadLibrary: (Int, Boolean) -> Unit = { minSec, showToast ->
+        scope.launch {
+            val loadedSongs = musicRepository.getAllSongs(minDurationMs = minSec * 1000L)
+            songs = loadedSongs
+            folders = musicRepository.getMusicFolders(loadedSongs)
+            if (showToast) {
+                val msg = if (loadedSongs.size == 1) "Biblioteca actualizada: 1 canción" else "Biblioteca actualizada: ${loadedSongs.size} canciones"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 3) {
+            refreshCacheLabel()
+        }
+    }
 
     // Enlace perezoso del ecualizador cuando el usuario abre la pantalla EQ y hay sesión real
     LaunchedEffect(showEqualizerScreen, audioSessionId) {
@@ -191,11 +239,7 @@ fun KodaApp(
         }
         hasPermission = isStorageGranted
         if (hasPermission) {
-            scope.launch {
-                val loadedSongs = musicRepository.getAllSongs()
-                songs = loadedSongs
-                folders = musicRepository.getMusicFolders(loadedSongs)
-            }
+            reloadLibrary(minDurationSeconds, false)
         }
     }
 
@@ -209,9 +253,7 @@ fun KodaApp(
 
         if (storageAlreadyGranted) {
             hasPermission = true
-            val loadedSongs = musicRepository.getAllSongs()
-            songs = loadedSongs
-            folders = musicRepository.getMusicFolders(loadedSongs)
+            reloadLibrary(minDurationSeconds, false)
         } else {
             permissionsState.launchMultiplePermissionRequest()
         }
@@ -239,6 +281,7 @@ fun KodaApp(
             shuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
             isOnline = networkStatus.isConnected,
+            allowAutoLyricsFetch = allowAutoLyricsFetch,
             onToggleFavorite = { currentSong?.let { favoritesRepository.toggleFavorite(it.id) } },
             onToggleShuffle = { playerController.toggleShuffle() },
             onCycleRepeat = { playerController.cycleRepeatMode() },
@@ -388,7 +431,30 @@ fun KodaApp(
 
                     3 -> SettingsScreen(
                         isDarkTheme = isDarkTheme,
-                        onToggleTheme = { settingsRepository.toggleTheme() }
+                        dynamicColor = dynamicColor,
+                        minDurationSeconds = minDurationSeconds,
+                        lyricsNetworkPolicy = lyricsNetworkPolicy,
+                        networkStatus = networkStatus,
+                        songCount = songs.size,
+                        folderCount = folders.size,
+                        cacheSizeLabel = cacheSizeLabel,
+                        onToggleTheme = { settingsRepository.toggleTheme() },
+                        onToggleDynamicColor = { settingsRepository.toggleDynamicColor() },
+                        onSetMinDurationSeconds = { seconds ->
+                            settingsRepository.setMinDurationSeconds(seconds)
+                            reloadLibrary(seconds, true)
+                        },
+                        onSetLyricsNetworkPolicy = { policy ->
+                            settingsRepository.setLyricsNetworkPolicy(policy)
+                        },
+                        onRescanLibrary = { reloadLibrary(minDurationSeconds, true) },
+                        onOpenEqualizer = { showEqualizerScreen = true },
+                        onClearImageCache = {
+                            context.imageLoader.memoryCache?.clear()
+                            context.imageLoader.diskCache?.clear()
+                            refreshCacheLabel()
+                            Toast.makeText(context, "Caché de portadas limpiada", Toast.LENGTH_SHORT).show()
+                        }
                     )
                 }
             }

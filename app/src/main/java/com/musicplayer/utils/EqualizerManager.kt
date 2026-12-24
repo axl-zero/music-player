@@ -1,46 +1,67 @@
 package com.musicplayer.utils
 
 import android.media.audiofx.Equalizer
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Maneja el ecualizador de audio del dispositivo
+ * Ecualizador lazy / on-demand para Koda.
+ * No inicializa hardware de audio innecesario hasta enlazarse a la sesión real
+ * (ExoPlayer.audioSessionId) o ser activado por el usuario.
  */
-class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
-    
+class EqualizerManager(
+    private val priority: Int = 0,
+    audioSessionId: Int = 0
+) {
     private var equalizer: Equalizer? = null
-    
-    // Número de bandas (frecuencias ajustables)
+
     var numberOfBands: Short = 0
         private set
-    
-    // Rango de ajuste (en mili-decibeles)
-    var bandLevelRange: ShortArray = shortArrayOf(0, 0)
+
+    var bandLevelRange: ShortArray = shortArrayOf(-1500, 1500)
         private set
-    
-    // Estados de cada banda
+
     private val _bandLevels = MutableStateFlow<Map<Short, Short>>(emptyMap())
-    val bandLevels: StateFlow<Map<Short, Short>> = _bandLevels
-    
+    val bandLevels: StateFlow<Map<Short, Short>> = _bandLevels.asStateFlow()
+
+    private val _isAvailable = MutableStateFlow(false)
+    val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     init {
-        try {
-            // Inicializar ecualizador (0 = global mix, útil si no tenemos el session ID específico aún)
-            equalizer = Equalizer(priority, audioSessionId).apply {
-                enabled = true
-            }
-            numberOfBands = equalizer?.numberOfBands ?: 0
-            bandLevelRange = equalizer?.bandLevelRange ?: shortArrayOf(-1500, 1500)
-            
-            loadCurrentLevels()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        if (audioSessionId > 0) {
+            attachToSession(audioSessionId)
         }
     }
-    
-    /**
-     * Carga los niveles actuales del ecualizador
-     */
+
+    /** Enlaza el ecualizador al audioSessionId real de ExoPlayer de forma segura. */
+    fun attachToSession(audioSessionId: Int) {
+        release()
+        if (audioSessionId <= 0) {
+            _isAvailable.value = false
+            _errorMessage.value = "Reproduce una canción para enlazar el ecualizador a la sesión de audio."
+            return
+        }
+        try {
+            val eq = Equalizer(priority, audioSessionId).apply { enabled = true }
+            equalizer = eq
+            numberOfBands = eq.numberOfBands
+            bandLevelRange = eq.bandLevelRange
+            _isAvailable.value = true
+            _errorMessage.value = null
+            loadCurrentLevels()
+        } catch (e: Exception) {
+            Log.w(TAG, "Ecualizador no disponible en este dispositivo", e)
+            equalizer = null
+            _isAvailable.value = false
+            _errorMessage.value = "Ecualizador no disponible en este dispositivo."
+        }
+    }
+
     private fun loadCurrentLevels() {
         val levels = mutableMapOf<Short, Short>()
         equalizer?.let { eq ->
@@ -50,33 +71,28 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
         }
         _bandLevels.value = levels
     }
-    
-    /**
-     * Ajusta una banda específica
-     * @param band Número de banda (0 a numberOfBands-1)
-     * @param level Nivel en mili-decibeles
-     */
+
     fun setBandLevel(band: Short, level: Short) {
+        val eq = equalizer ?: return
         try {
-            equalizer?.setBandLevel(band, level)
+            val clamped = level.toInt().coerceIn(bandLevelRange[0].toInt(), bandLevelRange[1].toInt()).toShort()
+            eq.setBandLevel(band, clamped)
             val newLevels = _bandLevels.value.toMutableMap()
-            newLevels[band] = level
+            newLevels[band] = clamped
             _bandLevels.value = newLevels
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "Error ajustando banda $band", e)
         }
     }
-    
-    /**
-     * Obtiene la frecuencia central de una banda en Hz
-     */
+
     fun getCenterFreq(band: Short): Int {
-        return (equalizer?.getCenterFreq(band) ?: 0) / 1000
+        return try {
+            (equalizer?.getCenterFreq(band) ?: 0) / 1000
+        } catch (_: Exception) {
+            0
+        }
     }
-    
-    /**
-     * Aplica un preset predefinido
-     */
+
     fun applyPreset(presetName: String) {
         when (presetName) {
             "Flat" -> applyFlatPreset()
@@ -87,18 +103,17 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
             "Bass Boost" -> applyBassBoostPreset()
         }
     }
-    
+
     private fun applyFlatPreset() {
         for (i in 0 until numberOfBands) {
             setBandLevel(i.toShort(), 0)
         }
     }
-    
+
     private fun applyRockPreset() {
         if (numberOfBands >= 5) {
             val max = bandLevelRange[1]
             val min = bandLevelRange[0]
-            // Forma de V: Bajos altos, medios bajos, agudos altos
             setBandLevel(0, (max * 0.6).toInt().toShort())
             setBandLevel(1, (max * 0.4).toInt().toShort())
             setBandLevel(2, (min * 0.2).toInt().toShort())
@@ -106,11 +121,10 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
             setBandLevel(4, (max * 0.6).toInt().toShort())
         }
     }
-    
+
     private fun applyPopPreset() {
         if (numberOfBands >= 5) {
             val max = bandLevelRange[1]
-            // Enfatizar medios y vocales
             setBandLevel(0, (max * 0.2).toInt().toShort())
             setBandLevel(1, (max * 0.5).toInt().toShort())
             setBandLevel(2, (max * 0.6).toInt().toShort())
@@ -118,7 +132,7 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
             setBandLevel(4, (max * 0.2).toInt().toShort())
         }
     }
-    
+
     private fun applyJazzPreset() {
         if (numberOfBands >= 5) {
             val max = bandLevelRange[1]
@@ -129,7 +143,7 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
             setBandLevel(4, (max * 0.4).toInt().toShort())
         }
     }
-    
+
     private fun applyClassicalPreset() {
         if (numberOfBands >= 5) {
             val max = bandLevelRange[1]
@@ -140,11 +154,10 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
             setBandLevel(4, (max * 0.5).toInt().toShort())
         }
     }
-    
+
     private fun applyBassBoostPreset() {
         if (numberOfBands >= 5) {
             val max = bandLevelRange[1]
-            // Solo graves al máximo
             setBandLevel(0, max)
             setBandLevel(1, (max * 0.8).toInt().toShort())
             setBandLevel(2, 0)
@@ -152,12 +165,14 @@ class EqualizerManager(priority: Int = 0, audioSessionId: Int = 0) {
             setBandLevel(4, 0)
         }
     }
-    
-    /**
-     * Libera recursos del ecualizador
-     */
+
     fun release() {
         equalizer?.release()
         equalizer = null
+        _isAvailable.value = false
+    }
+
+    private companion object {
+        const val TAG = "KodaEqualizer"
     }
 }

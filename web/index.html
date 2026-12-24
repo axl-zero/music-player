@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Koda — Tu música local, ligera y sin ruido</title>
+    <meta
+      name="description"
+      content="Descarga Koda v2.1 Beta para Android (2.58 MB). Reproductor local con onda interactiva, letras sincronizadas, playlists, historial y Radar Musical."
+    />
+    <meta property="og:title" content="Koda — Reproductor de música local" />
+    <meta
+      property="og:description"
+      content="2.58 MB, arranque rápido en OLED oscuro, letras sincronizadas y playlists locales. Disponible en beta para Android."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#0B0D14" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#inicio" class="brand" aria-label="Koda inicio">
+          <svg
+            class="brand-mark"
+            width="32"
+            height="32"
+            viewBox="0 0 108 108"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="kodaG1" x1="30" y1="42" x2="42" y2="66" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#22C55E" />
+                <stop offset="1" stop-color="#10B981" />
+              </linearGradient>
+              <linearGradient id="kodaG2" x1="46" y1="30" x2="56" y2="78" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#22D3EE" />
+                <stop offset="1" stop-color="#22C55E" />
+              </linearGradient>
+              <linearGradient id="kodaG3" x1="62" y1="36" x2="82" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#67E8F9" />
+                <stop offset="1" stop-color="#22D3EE" />
+              </linearGradient>
+            </defs>
+            <path
+              fill="url(#kodaG1)"
+              d="M34,42 L40,42 A3,3 0 0,1 43,45 L41,63 A3,3 0 0,1 38,66 L32,66 A3,3 0 0,1 29,63 L31,45 A3,3 0 0,1 34,42 Z"
+            />
+            <path
+              fill="url(#kodaG2)"
+              d="M49,30 L55,30 A3,3 0 0,1 58,33 L55,75 A3,3 0 0,1 52,78 L46,78 A3,3 0 0,1 43,75 L46,33 A3,3 0 0,1 49,30 Z"
+            />
+            <path
+              fill="url(#kodaG3)"
+              d="M62,38.5 C62,36 64.7,34.5 66.8,35.8 L80.8,44.5 C84.5,46.8 84.5,52.2 80.8,54.5 L66.8,63.2 C64.7,64.5 62,63 62,60.5 Z"
+            />
+          </svg>
+          <span class="brand-name">Koda</span>
+        </a>
+
+        <nav class="nav" aria-label="Navegación principal">
+          <a href="#explorar">Explorar</a>
+          <a href="#sistemas">Sistemas</a>
+          <a href="#opiniones">Opiniones</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="inicio">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy reveal">
+            <div class="detected-pill" id="detected-pill" aria-live="polite">
+              <span class="status-dot" id="detected-dot"></span>
+              <span id="detected-label">Detectando tu sistema...</span>
+            </div>
+
+            <h1>Tu música local, ligera y sin ruido.</h1>
+            <p class="hero-lead">
+              Koda reproduce tu biblioteca directamente desde tu teléfono con arranque veloz,
+              letras sincronizadas, playlists y estadísticas locales. Todo en un APK de
+              <span class="num">2.58 MB</span>.
+            </p>
+
+            <div class="hero-actions" id="hero-actions">
+              <a
+                id="primary-cta"
+                class="btn btn-primary"
+                href="https://github.com/axl-zero/music-player/releases/download/v2.1-beta/koda-v2.1-beta-universal.apk"
+              >
+                Descargar APK para Android
+              </a>
+              <button type="button" class="btn btn-secondary" id="share-btn">
+                Compartir enlace
+              </button>
+            </div>
+
+            <p class="hero-meta" id="hero-meta">
+              Beta v2.1 universal &nbsp;/&nbsp; Android 7.0 o superior &nbsp;/&nbsp;
+              <span class="num">1.3–1.6 s</span> en frío (probado en Huawei P20 lite)
+            </p>
+
+            <div class="os-quick-note" id="os-quick-note" hidden></div>
+          </div>
+
+          <div class="hero-stage reveal" aria-label="Vista previa de Koda en Android">
+            <div class="stage-glow" aria-hidden="true"></div>
+            <figure class="phone phone-side phone-left">
+              <img
+                src="./assets/letras.png"
+                alt="Letras sincronizadas en Koda con tipografía grande"
+                loading="eager"
+              />
+            </figure>
+            <figure class="phone phone-center">
+              <img
+                src="./assets/reproductor.png"
+                alt="Reproductor de Koda con onda interactiva y controles"
+                loading="eager"
+              />
+            </figure>
+            <figure class="phone phone-side phone-right">
+              <img
+                src="./assets/biblioteca.png"
+                alt="Biblioteca de Koda con mini reproductor flotante"
+                loading="eager"
+              />
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- Galería interactiva -->
+      <section class="section" id="explorar">
+        <div class="container">
+          <div class="section-head">
+            <h2>Explora la experiencia real</h2>
+            <p>
+              Capturas tomadas directamente de un Huawei P20 lite (Android 9). Toca cada vista
+              para recorrer cómo se siente usar Koda.
+            </p>
+          </div>
+
+          <div class="tab-strip" role="tablist" aria-label="Pantallas de Koda" id="gallery-tabs">
+            <!-- Generado desde app.js -->
+          </div>
+
+          <div class="showcase-panel">
+            <div class="showcase-phone-wrap">
+              <figure class="phone showcase-phone">
+                <img
+                  id="showcase-img"
+                  src="./assets/reproductor.png"
+                  alt="Reproductor principal de Koda"
+                />
+              </figure>
+            </div>
+            <div class="showcase-copy">
+              <h3 id="showcase-title">Reproductor con onda interactiva</h3>
+              <p id="showcase-desc">
+                Toca o arrastra sobre las 44 barras de onda para saltar a cualquier segundo.
+                Incluye tiempo restante, botón central amplio y acceso inmediato a letras, cola y
+                temporizador.
+              </p>
+              <ul class="showcase-points" id="showcase-points"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sistemas operativos -->
+      <section class="section section-alt" id="sistemas">
+        <div class="container">
+          <div class="section-head">
+            <h2>Elige tu sistema operativo</h2>
+            <p>
+              Detectamos automáticamente el equipo desde el que abriste este enlace. Si estás en
+              un computador o iPhone, también puedes elegir otra plataforma o copiar el enlace
+              para enviarlo a tu Android.
+            </p>
+          </div>
+
+          <div class="os-grid" id="os-grid" role="list">
+            <!-- Generado desde app.js -->
+          </div>
+
+          <div class="os-detail" id="os-detail" aria-live="polite">
+            <!-- Generado desde app.js -->
+          </div>
+
+          <div class="install-steps">
+            <h3>Cómo instalar la beta en Android</h3>
+            <ol class="steps-list">
+              <li>
+                <strong>Descarga el archivo APK</strong>
+                <span>Pulsa el botón de descarga para obtener <code>koda-v2.1-beta-universal.apk</code> (2.58 MB).</span>
+              </li>
+              <li>
+                <strong>Permite la instalación</strong>
+                <span>Abre el archivo desde tus notificaciones y acepta instalar aplicaciones desde tu navegador.</span>
+              </li>
+              <li>
+                <strong>Concede acceso a tu música</strong>
+                <span>Koda escanea tu biblioteca local al instante y guarda tus preferencias y playlists en tu equipo.</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Opiniones / Experiencia -->
+      <section class="section" id="opiniones">
+        <div class="container feedback-grid">
+          <div class="section-head">
+            <h2>Cuéntame cómo te funcionó</h2>
+            <p>
+              Esta versión está en prueba con amigos. Tus comentarios ayudan a decidir qué
+              corregir y qué plataforma construir primero.
+            </p>
+            <div class="integrity-box">
+              <strong>Sin servidores ocultos</strong>
+              <p>
+                Esta página no recolecta datos ni envía nada en segundo plano. Cuando termines
+                tu mensaje, puedes abrir un Issue en GitHub o copiarlo listo para enviármelo por
+                WhatsApp.
+              </p>
+            </div>
+          </div>
+
+          <form class="feedback-form" id="feedback-form">
+            <div class="form-row">
+              <div class="field">
+                <label for="fb-name">Tu nombre o apodo (opcional)</label>
+                <input id="fb-name" type="text" placeholder="Ej. Laura" maxlength="40" />
+              </div>
+              <div class="field">
+                <label for="fb-os">Tu sistema operativo</label>
+                <select id="fb-os">
+                  <option value="Android">Android</option>
+                  <option value="Apple (iOS)">Apple (iOS / iPadOS)</option>
+                  <option value="Windows">Windows</option>
+                  <option value="macOS">macOS (Apple)</option>
+                  <option value="Linux">Linux</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <span class="field-label">¿Cómo calificarías tu experiencia o diseño?</span>
+              <div class="rating-row" id="rating-row" role="radiogroup" aria-label="Calificación">
+                <button type="button" class="star-btn" data-value="1" aria-label="1 estrella">★</button>
+                <button type="button" class="star-btn" data-value="2" aria-label="2 estrellas">★</button>
+                <button type="button" class="star-btn" data-value="3" aria-label="3 estrellas">★</button>
+                <button type="button" class="star-btn" data-value="4" aria-label="4 estrellas">★</button>
+                <button type="button" class="star-btn active" data-value="5" aria-label="5 estrellas">★</button>
+                <span class="rating-text" id="rating-text">5 / 5</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="fb-message">¿Qué te gustó, qué falló o qué sistema esperas?</label>
+              <textarea
+                id="fb-message"
+                rows="4"
+                placeholder="Ej. Probé Koda en mi Samsung A54, abrió súper rápido y me encantaron las letras sincronizadas..."
+                required
+              ></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary" id="copy-whatsapp-btn">
+                Copiar resumen para WhatsApp
+              </button>
+              <button type="submit" class="btn btn-secondary">
+                Enviar como Issue en GitHub
+              </button>
+            </div>
+
+            <p class="form-hint" id="form-hint" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>Koda v2.1 Beta</strong>
+          <span>Hecho por axl-zero</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/axl-zero/music-player" target="_blank" rel="noreferrer">
+            Repositorio en GitHub
+          </a>
+          <a
+            href="https://github.com/axl-zero/music-player/releases/tag/v2.1-beta"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Notas de la beta
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

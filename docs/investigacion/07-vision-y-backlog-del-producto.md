@@ -133,7 +133,7 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | `P01` | Tema oscuro y claro | ✅ | Persistente en `Ajustes` |
 | `P02` | Colores dinámicos (Material You / portada) | 🟡 | Interruptor real para Android 12+ en `Ajustes` |
 | `P03` | Portadas personalizadas para playlists | ⬜ | Fase 3+ |
-| `P04` | Widgets en pantalla de inicio | ⬜ | Etapa 2 |
+| `P04` | Widgets en pantalla de inicio | ✅ | Widget `KodaWidgetProvider` (4×1 OLED con Prev/Play-Pause/Next) |
 | `P05` | Estadísticas personales | ✅ | Tarjeta `Estadísticas locales` en `Historial` |
 | `P06` | Resumen anual (tipo Wrapped) | ⬜ | Etapa 2 |
 | `P07` | Estadísticas mensuales | ✅ | Reproducciones de últimos 30 días |

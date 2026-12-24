@@ -25,10 +25,12 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
@@ -37,16 +39,23 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.musicplayer.data.LyricsNetworkPolicy
+import com.musicplayer.data.recognition.RecognitionBackend
 import com.musicplayer.utils.NetworkStatus
 
 /**
@@ -58,7 +67,10 @@ fun SettingsScreen(
     isDarkTheme: Boolean,
     dynamicColor: Boolean,
     minDurationSeconds: Int,
+    crossfadeSeconds: Int,
     lyricsNetworkPolicy: LyricsNetworkPolicy,
+    recognitionBackend: RecognitionBackend,
+    activeApiKey: String,
     networkStatus: NetworkStatus,
     songCount: Int,
     folderCount: Int,
@@ -66,13 +78,18 @@ fun SettingsScreen(
     onToggleTheme: () -> Unit,
     onToggleDynamicColor: () -> Unit,
     onSetMinDurationSeconds: (Int) -> Unit,
+    onSetCrossfadeSeconds: (Int) -> Unit,
     onSetLyricsNetworkPolicy: (LyricsNetworkPolicy) -> Unit,
+    onSetRecognitionBackend: (RecognitionBackend) -> Unit,
+    onSaveApiKey: (String) -> Unit,
+    onOpenRadar: () -> Unit,
     onRescanLibrary: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onClearImageCache: () -> Unit
 ) {
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scrollState = rememberScrollState()
+    var apiKeyDraft by remember(recognitionBackend, activeApiKey) { mutableStateOf(activeApiKey) }
 
     Column(
         modifier = Modifier
@@ -181,6 +198,99 @@ fun SettingsScreen(
                             label = { Text(if (seconds == 0) "Todo" else "${seconds}s") }
                         )
                     }
+                }
+            }
+            SettingsDivider()
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "Crossfade (transición suave)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (crossfadeSeconds == 0) {
+                        "Desactivado (cambio directo entre pistas)"
+                    } else {
+                        "Fundido de entrada y salida de ${crossfadeSeconds}s"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0, 2, 4, 6, 8).forEach { seconds ->
+                        FilterChip(
+                            selected = crossfadeSeconds == seconds,
+                            onClick = { onSetCrossfadeSeconds(seconds) },
+                            label = { Text(if (seconds == 0) "Off" else "${seconds}s") }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // === RADAR MUSICAL (ESTILO SHAZAM, LAZY) ===
+        SectionLabel("Radar Musical (estilo Shazam)")
+        SettingsCard {
+            SettingsActionRow(
+                icon = Icons.Default.Mic,
+                title = "Abrir Radar Musical",
+                subtitle = "El micrófono solo se activa cuando tú lo pulsas",
+                onClick = onOpenRadar
+            )
+            SettingsDivider()
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = "Proveedor de reconocimiento",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = recognitionBackend.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RecognitionBackend.entries.forEach { backend ->
+                        FilterChip(
+                            selected = recognitionBackend == backend,
+                            onClick = { onSetRecognitionBackend(backend) },
+                            label = { Text(backend.label) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = {
+                        Text(
+                            if (recognitionBackend == RecognitionBackend.COMMERCIAL_AUDD) {
+                                "API key de AudD (local en tu celular)"
+                            } else {
+                                "Clave de AcoustID (opcional, futura integración NDK)"
+                            }
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { onSaveApiKey(apiKeyDraft) },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Guardar clave")
                 }
             }
         }

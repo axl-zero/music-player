@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -76,11 +77,13 @@ import com.musicplayer.data.db.LibraryDatabaseRepository
 import com.musicplayer.data.db.ListeningStats
 import com.musicplayer.data.model.MusicFolder
 import com.musicplayer.data.model.Song
+import com.musicplayer.data.recognition.RecognitionBackend
 import com.musicplayer.service.AudioSessionHolder
 import com.musicplayer.ui.screens.EqualizerScreen
 import com.musicplayer.ui.screens.FoldersScreen
 import com.musicplayer.ui.screens.LibraryScreen
 import com.musicplayer.ui.screens.PlayerScreen
+import com.musicplayer.ui.screens.RadarScreen
 import com.musicplayer.ui.screens.SettingsScreen
 import com.musicplayer.ui.screens.SmartFeaturesScreen
 import com.musicplayer.ui.theme.MusicPlayerTheme
@@ -177,11 +180,21 @@ fun KodaApp(
 
     var showPlayerScreen by rememberSaveable { mutableStateOf(false) }
     var showEqualizerScreen by rememberSaveable { mutableStateOf(false) }
+    var showRadarScreen by rememberSaveable { mutableStateOf(false) }
 
     val isDarkTheme by settingsRepository.isDarkTheme.collectAsState()
     val dynamicColor by settingsRepository.dynamicColor.collectAsState()
     val minDurationSeconds by settingsRepository.minDurationSeconds.collectAsState()
+    val crossfadeSeconds by settingsRepository.crossfadeSeconds.collectAsState()
     val lyricsNetworkPolicy by settingsRepository.lyricsNetworkPolicy.collectAsState()
+    val recognitionBackend by settingsRepository.recognitionBackend.collectAsState()
+    val audDApiKey by settingsRepository.audDApiKey.collectAsState()
+    val acoustIdApiKey by settingsRepository.acoustIdApiKey.collectAsState()
+    val activeApiKey = if (recognitionBackend == RecognitionBackend.COMMERCIAL_AUDD) audDApiKey else acoustIdApiKey
+
+    LaunchedEffect(crossfadeSeconds) {
+        playerController.setCrossfadeSeconds(crossfadeSeconds)
+    }
     var hasPermission by remember { mutableStateOf(false) }
     var cacheSizeLabel by remember { mutableStateOf("0 KB") }
 
@@ -316,6 +329,17 @@ fun KodaApp(
             )
         }
 
+        showRadarScreen -> RadarScreen(
+            activeBackend = recognitionBackend,
+            apiKey = activeApiKey,
+            networkStatus = networkStatus,
+            onBack = { showRadarScreen = false },
+            onOpenSettings = {
+                showRadarScreen = false
+                selectedTab = 3
+            }
+        )
+
         showPlayerScreen -> PlayerScreen(
             currentSong = currentSong,
             playlist = if (controllerPlaylist.isNotEmpty()) controllerPlaylist else currentPlaylist,
@@ -379,6 +403,9 @@ fun KodaApp(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { showRadarScreen = true }) {
+                            Icon(Icons.Default.Mic, contentDescription = "Radar Musical")
+                        }
                         IconButton(onClick = { showEqualizerScreen = true }) {
                             Icon(Icons.Default.GraphicEq, contentDescription = "Ecualizador")
                         }
@@ -527,7 +554,10 @@ fun KodaApp(
                         isDarkTheme = isDarkTheme,
                         dynamicColor = dynamicColor,
                         minDurationSeconds = minDurationSeconds,
+                        crossfadeSeconds = crossfadeSeconds,
                         lyricsNetworkPolicy = lyricsNetworkPolicy,
+                        recognitionBackend = recognitionBackend,
+                        activeApiKey = activeApiKey,
                         networkStatus = networkStatus,
                         songCount = songs.size,
                         folderCount = folders.size,
@@ -538,9 +568,26 @@ fun KodaApp(
                             settingsRepository.setMinDurationSeconds(seconds)
                             reloadLibrary(seconds, true)
                         },
+                        onSetCrossfadeSeconds = { seconds ->
+                            settingsRepository.setCrossfadeSeconds(seconds)
+                            val msg = if (seconds == 0) "Crossfade desactivado" else "Crossfade: ${seconds}s"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        },
                         onSetLyricsNetworkPolicy = { policy ->
                             settingsRepository.setLyricsNetworkPolicy(policy)
                         },
+                        onSetRecognitionBackend = { backend ->
+                            settingsRepository.setRecognitionBackend(backend)
+                        },
+                        onSaveApiKey = { key ->
+                            if (recognitionBackend == RecognitionBackend.COMMERCIAL_AUDD) {
+                                settingsRepository.setAudDApiKey(key)
+                            } else {
+                                settingsRepository.setAcoustIdApiKey(key)
+                            }
+                            Toast.makeText(context, "Clave guardada localmente", Toast.LENGTH_SHORT).show()
+                        },
+                        onOpenRadar = { showRadarScreen = true },
                         onRescanLibrary = { reloadLibrary(minDurationSeconds, true) },
                         onOpenEqualizer = { showEqualizerScreen = true },
                         onClearImageCache = {

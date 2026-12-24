@@ -67,6 +67,8 @@ class MusicPlayerController(private val context: Context) {
     val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
 
     private var sleepTimerJob: Job? = null
+    private var fadeJob: Job? = null
+    private var crossfadeSeconds: Int = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun initialize() {
@@ -317,7 +319,50 @@ class MusicPlayerController(private val context: Context) {
         sleepTimerJob = null
     }
 
+    /** Configura transición suave de volumen (M10) sin duplicar ExoPlayer en RAM. */
+    fun setCrossfadeSeconds(seconds: Int) {
+        crossfadeSeconds = seconds.coerceIn(0, 12)
+        if (crossfadeSeconds == 0) {
+            fadeJob?.cancel()
+            mediaController?.volume = 1f
+        } else {
+            restartCrossfadeMonitor()
+        }
+    }
+
+    private fun restartCrossfadeMonitor() {
+        fadeJob?.cancel()
+        if (crossfadeSeconds <= 0) {
+            mediaController?.volume = 1f
+            return
+        }
+        fadeJob = scope.launch {
+            while (true) {
+                val controller = mediaController
+                if (controller == null || !controller.isPlaying) {
+                    delay(400L)
+                    continue
+                }
+                val dur = controller.duration
+                val pos = controller.currentPosition
+                val fadeMs = crossfadeSeconds * 1000L
+                val targetVol = when {
+                    dur == C.TIME_UNSET || dur <= fadeMs * 2 -> 1f
+                    pos < fadeMs -> (pos.toFloat() / fadeMs).coerceIn(0.15f, 1f)
+                    dur - pos < fadeMs -> ((dur - pos).toFloat() / fadeMs).coerceIn(0.15f, 1f)
+                    else -> 1f
+                }
+                if (kotlin.math.abs(controller.volume - targetVol) > 0.02f) {
+                    controller.volume = targetVol
+                }
+                delay(120L)
+            }
+        }
+    }
+
     fun release() {
+        fadeJob?.cancel()
+        fadeJob = null
         cancelSleepTimer()
         scope.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }

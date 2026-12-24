@@ -313,7 +313,7 @@ fun LibraryScreen(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Buscar canción, artista o álbum...") },
+                        placeholder = { Text("Buscar en biblioteca...", maxLines = 1) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {

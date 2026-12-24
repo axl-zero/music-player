@@ -2,9 +2,13 @@ package com.musicplayer
 
 import android.net.Uri
 import com.musicplayer.data.model.Song
+import com.musicplayer.data.recognition.AcoustIdProvider
+import com.musicplayer.data.recognition.AudioSample
+import com.musicplayer.data.recognition.RecognitionResult
 import com.musicplayer.utils.LyricsParser
 import com.musicplayer.utils.Mood
 import com.musicplayer.utils.SmartPlaylistHelper
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,5 +78,27 @@ class KodaUnitTests {
     fun song_formatsDurationCorrectly() {
         val s = fakeSong(1L, "Test", durationMs = 215_000L)
         assertEquals("03:35", s.getFormattedDuration())
+    }
+
+    @Test
+    fun audioSample_rmsNormalizedAndWavHeaderAreValid() {
+        val silent = AudioSample(ShortArray(1600) { 0 }, sampleRateHz = 16_000)
+        assertEquals(0f, silent.rmsNormalized(), 0.001f)
+
+        val loud = AudioSample(ShortArray(1600) { 10_000 }, sampleRateHz = 16_000)
+        assertTrue(loud.rmsNormalized() > 0.5f)
+
+        val wav = loud.toWavBytes()
+        assertEquals(44 + 1600 * 2, wav.size)
+        assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+        assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
+    }
+
+    @Test
+    fun recognition_acoustIdReportsHonestConfigurationState() = runBlocking {
+        val provider = AcoustIdProvider()
+        val sample = AudioSample(ShortArray(16_000) { 100 }, sampleRateHz = 16_000)
+        val result = provider.identify(sample, apiKey = "")
+        assertTrue(result is RecognitionResult.NeedsConfiguration)
     }
 }

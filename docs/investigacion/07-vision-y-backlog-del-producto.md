@@ -45,7 +45,7 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | `M07` | Cola musical | ✅ | Bottom sheet interactivo |
 | `M08` | Agregar a la cola / Reproducir a continuación | ✅ | Menú `⋮` + Media3 sincronizado con `Cola` |
 | `M09` | Reproducción continua (similares) | ⬜ | Etapa 2 |
-| `M10` | Crossfade y fundido de audio | ⬜ | Fase 3 |
+| `M10` | Crossfade y fundido de audio | ✅ | Transición suave de volumen configurable en `Ajustes` (`Off/2–8s`) |
 | `M11` | Ecualizador | ✅ | Real por `audioSessionId` (lazy) |
 | `M12` | Calidad de audio configurable | ⬜ | Aplica al sumar streaming/descargas |
 | `M13` | Temporizador de apagado | ✅ | `sleepTimer` en `MusicPlayerController` |
@@ -89,7 +89,7 @@ En lugar de construir un simple clon de Spotify o Apple Music, **Koda** busca co
 | `D11` | Radio de canciones | ⬜ | Etapa 2 |
 | `D12` | Recomendaciones según gustos | ⬜ | Etapa 2 |
 | `D13` | Búsqueda por voz | ⬜ | Etapa 3 |
-| `D14` | Identificación de canciones (estilo Shazam) | ⬜ | **Fase 4** (`RecognitionProvider`: Chromaprint/AcoustID + API opcional) |
+| `D14` | Identificación de canciones (estilo Shazam) | 🟡 | **Fase 4** lista: UI `Radar Musical`, `AudD` HTTPS + conector abierto `AcoustID` (falta binario nativo `fpcalc` opcional) |
 | `D15` | Buscar por fragmento / tarareo | ⬜ | Etapa 3 |
 
 ### Módulo 4 — Inteligencia artificial (`IA01–IA12`)

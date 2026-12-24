@@ -2,6 +2,7 @@ package com.musicplayer.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.musicplayer.data.recognition.RecognitionBackend
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,22 @@ class SettingsRepository(context: Context) {
     )
     val lyricsNetworkPolicy: StateFlow<LyricsNetworkPolicy> = _lyricsNetworkPolicy.asStateFlow()
 
+    private val _crossfadeSeconds = MutableStateFlow(prefs.getInt(KEY_CROSSFADE_SEC, 0))
+    val crossfadeSeconds: StateFlow<Int> = _crossfadeSeconds.asStateFlow()
+
+    private val _recognitionBackend = MutableStateFlow(
+        RecognitionBackend.entries.firstOrNull {
+            it.name == prefs.getString(KEY_RECOGNITION_BACKEND, RecognitionBackend.ACOUSTID_OPEN.name)
+        } ?: RecognitionBackend.ACOUSTID_OPEN
+    )
+    val recognitionBackend: StateFlow<RecognitionBackend> = _recognitionBackend.asStateFlow()
+
+    private val _audDApiKey = MutableStateFlow(prefs.getString(KEY_AUDD_API_KEY, "").orEmpty())
+    val audDApiKey: StateFlow<String> = _audDApiKey.asStateFlow()
+
+    private val _acoustIdApiKey = MutableStateFlow(prefs.getString(KEY_ACOUSTID_API_KEY, "").orEmpty())
+    val acoustIdApiKey: StateFlow<String> = _acoustIdApiKey.asStateFlow()
+
     fun toggleTheme() {
         val next = !_isDarkTheme.value
         _isDarkTheme.value = next
@@ -62,6 +79,29 @@ class SettingsRepository(context: Context) {
         prefs.edit().putString(KEY_LYRICS_POLICY, policy.name).apply()
     }
 
+    fun setCrossfadeSeconds(seconds: Int) {
+        val safe = seconds.coerceIn(0, 12)
+        _crossfadeSeconds.value = safe
+        prefs.edit().putInt(KEY_CROSSFADE_SEC, safe).apply()
+    }
+
+    fun setRecognitionBackend(backend: RecognitionBackend) {
+        _recognitionBackend.value = backend
+        prefs.edit().putString(KEY_RECOGNITION_BACKEND, backend.name).apply()
+    }
+
+    fun setAudDApiKey(key: String) {
+        val clean = key.trim()
+        _audDApiKey.value = clean
+        prefs.edit().putString(KEY_AUDD_API_KEY, clean).apply()
+    }
+
+    fun setAcoustIdApiKey(key: String) {
+        val clean = key.trim()
+        _acoustIdApiKey.value = clean
+        prefs.edit().putString(KEY_ACOUSTID_API_KEY, clean).apply()
+    }
+
     fun getLastSongId(): Long = prefs.getLong(KEY_LAST_SONG_ID, -1L)
 
     fun getLastPositionMs(): Long = prefs.getLong(KEY_LAST_POSITION_MS, 0L)
@@ -80,5 +120,9 @@ class SettingsRepository(context: Context) {
         const val KEY_LYRICS_POLICY = "lyrics_network_policy"
         const val KEY_LAST_SONG_ID = "last_song_id"
         const val KEY_LAST_POSITION_MS = "last_position_ms"
+        const val KEY_CROSSFADE_SEC = "crossfade_seconds"
+        const val KEY_RECOGNITION_BACKEND = "recognition_backend"
+        const val KEY_AUDD_API_KEY = "audd_api_key"
+        const val KEY_ACOUSTID_API_KEY = "acoustid_api_key"
     }
 }

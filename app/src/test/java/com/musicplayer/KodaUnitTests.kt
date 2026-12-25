@@ -5,11 +5,14 @@ import com.musicplayer.data.model.Song
 import com.musicplayer.data.recognition.AcoustIdProvider
 import com.musicplayer.data.recognition.AudioSample
 import com.musicplayer.data.recognition.RecognitionResult
+import com.musicplayer.service.MusicService
 import com.musicplayer.utils.LyricsParser
 import com.musicplayer.utils.Mood
 import com.musicplayer.utils.SmartPlaylistHelper
+import com.musicplayer.widget.KodaWidgetProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -100,5 +103,29 @@ class KodaUnitTests {
         val sample = AudioSample(ShortArray(16_000) { 100 }, sampleRateHz = 16_000)
         val result = provider.identify(sample, apiKey = "")
         assertTrue(result is RecognitionResult.NeedsConfiguration)
+    }
+
+    @Test
+    fun widgetProvider_validatesOnlySupportedPlaybackActions() {
+        assertTrue(KodaWidgetProvider.isSupportedWidgetAction(KodaWidgetProvider.ACTION_PLAY_PAUSE))
+        assertTrue(KodaWidgetProvider.isSupportedWidgetAction(KodaWidgetProvider.ACTION_NEXT))
+        assertTrue(KodaWidgetProvider.isSupportedWidgetAction(KodaWidgetProvider.ACTION_PREV))
+        assertFalse(KodaWidgetProvider.isSupportedWidgetAction("android.appwidget.action.APPWIDGET_UPDATE"))
+        assertFalse(KodaWidgetProvider.isSupportedWidgetAction(null))
+        assertFalse(KodaWidgetProvider.isSupportedWidgetAction(""))
+    }
+
+    @Test
+    fun musicService_resolvesColdStartAndWrapAroundWidgetIndexes() {
+        val ids = listOf(10L, 20L, 30L)
+        assertEquals(1, MusicService.resolveColdStartIndex(ids, lastSongId = 20L))
+        assertEquals(0, MusicService.resolveColdStartIndex(ids, lastSongId = 999L))
+        assertEquals(-1, MusicService.resolveColdStartIndex(emptyList(), lastSongId = 20L))
+
+        assertEquals(1, MusicService.resolveWidgetTargetIndex(1, ids.size, KodaWidgetProvider.ACTION_PLAY_PAUSE))
+        assertEquals(2, MusicService.resolveWidgetTargetIndex(1, ids.size, KodaWidgetProvider.ACTION_NEXT))
+        assertEquals(0, MusicService.resolveWidgetTargetIndex(2, ids.size, KodaWidgetProvider.ACTION_NEXT))
+        assertEquals(0, MusicService.resolveWidgetTargetIndex(1, ids.size, KodaWidgetProvider.ACTION_PREV))
+        assertEquals(2, MusicService.resolveWidgetTargetIndex(0, ids.size, KodaWidgetProvider.ACTION_PREV))
     }
 }

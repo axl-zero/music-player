@@ -88,6 +88,7 @@ class MusicPlayerController(private val context: Context) {
                 mediaController = controller
                 _connectionError.value = null
                 _isReady.value = true
+                _isPlaying.value = controller.isPlaying
                 _shuffleEnabled.value = controller.shuffleModeEnabled
                 _repeatMode.value = controller.repeatMode
                 setupPlayerListener(controller)
@@ -174,6 +175,11 @@ class MusicPlayerController(private val context: Context) {
     }
 
     private fun applyRestoredTrack(controller: MediaController, song: Song, positionMs: Long) {
+        // No interrumpir si MusicService ya está reproduciendo (p. ej. iniciado en frío desde el widget)
+        if (controller.mediaItemCount > 0) {
+            _isPlaying.value = controller.isPlaying
+            return
+        }
         val item = song.toMediaItem()
         controller.setMediaItems(listOf(item), 0, positionMs.coerceAtLeast(0L))
         controller.playWhenReady = false

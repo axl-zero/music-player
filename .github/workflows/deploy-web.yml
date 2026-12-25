@@ -1,0 +1,55 @@
+name: Deploy Landing Web (Cloudflare Workers)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-koda
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy web/ to koda-app.axl-zero.workers.dev
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Verify .assetsignore security rules
+        run: |
+          if [ ! -f web/.assetsignore ]; then
+            echo "::error::Missing web/.assetsignore"
+            exit 1
+          fi
+          for pattern in "wrangler.jsonc" ".assetsignore" ".wrangler"; do
+            if ! grep -Fq "$pattern" web/.assetsignore; then
+              echo "::error::web/.assetsignore must exclude $pattern"
+              exit 1
+            fi
+          done
+
+      - name: Check Cloudflare Secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN secret in repository settings (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_ACCOUNT_ID secret is empty; Wrangler will try to resolve the account automatically."
+          fi
+
+      - name: Deploy Static Assets via Wrangler
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: web
